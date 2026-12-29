@@ -20,3 +20,4 @@
 | 期数 | 章节与页码 | 词数 | 在线入口 |
 | --- | --- | ---: | --- |
 | **Ch.12A** | 饮食健康（上篇）p.146–151 | 88 | [打开精读 →](https://tabi-shiori.github.io/ielts-reading/ch12a/) |
+| **Ch.12B** | 饮食健康（下篇 · 单篇贯通版）p.152–158 | 85 | [打开精读 →](https://tabi-shiori.github.io/ielts-reading/ch12b/) |
