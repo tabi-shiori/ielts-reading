@@ -19,8 +19,9 @@
 
 | 期数 / 模块 | 章节与页码 | 词数 | 在线入口 |
 | --- | --- | ---: | --- |
-| **🎯 薄弱词攻坚中心** | 跨章节高频错词与顽固词三阶提取 + 云同步（已连通 Ch.5C–Ch.13B） | 1,261 | [进入攻坚中心 →](https://tabi-shiori.github.io/ielts-reading/review/) |
+| **🎯 薄弱词攻坚中心** | 跨章节高频错词与顽固词三阶提取 + 云同步（已连通 Ch.5C–Ch.14A） | 1,327 | [进入攻坚中心 →](https://tabi-shiori.github.io/ielts-reading/review/) |
 | **Ch.12A** | 饮食健康（上篇）p.146–151 | 88 | [打开精读 →](https://tabi-shiori.github.io/ielts-reading/ch12a/) |
 | **Ch.12B** | 饮食健康（下篇 · 单篇贯通版）p.152–158 | 85 | [打开精读 →](https://tabi-shiori.github.io/ielts-reading/ch12b/) |
 | **Ch.13A** | 建筑场所（上篇 · 原创雅思学术阅读 · 3 组 13 分多题型规范版）p.160–164 | 72 | [打开精读 →](https://tabi-shiori.github.io/ielts-reading/ch13a/) |
 | **Ch.13B** | 建筑场所（下篇 · 完结 · 原创雅思学术阅读 · 3 组 13 分多题型规范版）p.165–169 | 62 | [打开精读 →](https://tabi-shiori.github.io/ielts-reading/ch13b/) |
+| **Ch.14A** | 交通旅行（上篇 · 原创雅思学术阅读 · 3 组 13 分多题型规范版）p.172–176 | 66 | [打开精读 →](https://tabi-shiori.github.io/ielts-reading/ch14a/) |

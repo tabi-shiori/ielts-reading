@@ -34,7 +34,8 @@
     { id: 'ch12a', key: 'ielts-ch12a-p146-151-v1',     tag: 'Ch.12A', title: '饮食健康（上）',   pages: 'p.146–151', localSlug: 'ch12a' },
     { id: 'ch12b', key: 'ielts-ch12b-p152-158-v1',     tag: 'Ch.12B', title: '饮食健康（下）',   pages: 'p.152–158', localSlug: 'ch12b' },
     { id: 'ch13a', key: 'ielts-ch13a-p160-164-v1',     tag: 'Ch.13A', title: '建筑场所（上）',   pages: 'p.160–164', localSlug: 'ch13a' },
-    { id: 'ch13b', key: 'ielts-ch13b-p165-169-v1',     tag: 'Ch.13B', title: '建筑场所（下）',   pages: 'p.165–169', localSlug: 'ch13b' }
+    { id: 'ch13b', key: 'ielts-ch13b-p165-169-v1',     tag: 'Ch.13B', title: '建筑场所（下）',   pages: 'p.165–169', localSlug: 'ch13b' },
+    { id: 'ch14a', key: 'ielts-ch14a-p172-176-v1',     tag: 'Ch.14A', title: '交通旅行（上）',   pages: 'p.172–176', localSlug: 'ch14a' }
   ];
 
   var BY_ID = {};

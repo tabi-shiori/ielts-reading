@@ -468,7 +468,7 @@ footer{
           <button type="button" data-lt="fragile">🟠 易错橙榜</button>
           <button type="button" data-lt="due">📅 今日到期</button>
           <button type="button" data-lt="graduated">🟢 已攻克档案</button>
-          <button type="button" data-lt="catalog">➕ 全站 1,261 词检索手动加词</button>
+          <button type="button" data-lt="catalog">➕ 全站词库检索手动加词</button>
         </div>
         <div class="fbar">
           <select id="lgChapter"><option value="all">全部章节（Ch.5C–Ch.13B）</option></select>
@@ -594,7 +594,7 @@ function doPost(e) {
 
   <footer>
     <span>tabi-shiori / ielts-reading · 薄弱词与顽固错词云端攻坚中心</span>
-    <span>已打通 Ch.5C–Ch.13B 共 15 期（1,261 核心词）及后续全部新章节</span>
+    <span id="ftCov">已打通 Ch.5C–Ch.14A 共 16 期（1,327 核心词）及后续全部新章节</span>
   </footer>
 </div>
 
@@ -867,7 +867,7 @@ function doPost(e) {
   function populateLedgerChapters(st) {
     const sel = $('#lgChapter');
     const prev = sel.value || 'all';
-    let html = '<option value="all">全部章节（15 期 · 1,261 词）</option>';
+    let html = '<option value="all">全部章节（' + (CAT.totalChapters || 16) + ' 期 · ' + (CAT.totalWords || 1327).toLocaleString() + ' 词）</option>';
     (CAT.chapters || []).forEach(c => {
       const bc = st.byChapter[c.id];
       const tag = bc && (bc.active || bc.graduated) ? ' · 薄弱 ' + bc.active : '';
@@ -1166,7 +1166,7 @@ function doPost(e) {
           : '当你在任意章节（Ch.5C–Ch.22）的随堂抽检、词义大测验、专项自测或闪卡中<b>答错或标为模糊</b>时，系统会自动记录错次与错因并在此处生成三阶攻坚队列。<br>现在也可以直接来一轮<b>跨章盲抽 15 词摸底</b>，快速揪出潜在生词：') + '</p>' +
         '<div class="row" style="justify-content:center;gap:10px">' +
           '<button type="button" class="btn red" id="scrModernBtn">⚡ 盲抽本站 Ch.12A–13B（15 词摸底）</button>' +
-          '<button type="button" class="btn ghost" id="scrAllBtn">🌐 盲抽全站 15 期 1,261 词（15 词摸底）</button>' +
+          '<button type="button" class="btn ghost" id="scrAllBtn">🌐 盲抽全站已上线全部词库（15 词摸底）</button>' +
           '<button type="button" class="btn ghost" id="goCatBtn">➕ 手动挑词入库</button>' +
         '</div></div>';
       $('#scrModernBtn').onclick = () => startDiagnosticScreener(true);
@@ -1546,7 +1546,7 @@ function doPost(e) {
 
     $('#lgSummary').textContent = '共筛选出 ' + rows.length + ' 个词条（点击词头可查看完整真经词卡与原书例句）';
     if (!rows.length) {
-      $('#lgList').innerHTML = '<div class="empty-box" style="padding:18px"><p class="meta">当前筛选条件下暂无词条。你可切换到「➕ 全站 1,261 词检索手动加词」挑选重点词，或在「🎯 智能三阶攻坚」做一轮摸底筛查。</p></div>';
+      $('#lgList').innerHTML = '<div class="empty-box" style="padding:18px"><p class="meta">当前筛选条件下暂无词条。你可切换到「➕ 全站词库检索手动加词」挑选重点词，或在「🎯 智能三阶攻坚」做一轮摸底筛查。</p></div>';
       return;
     }
 
