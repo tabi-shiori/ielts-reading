@@ -175,6 +175,56 @@ footer{
   .wrap{padding:18px 15px 48px}
   .grid{grid-template-columns:1fr}
 }
+
+/* ---- Weak-Word & Leech Cloud Clinic Banner ---- */
+.top-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wb-top-pill{
+  display:inline-flex;align-items:center;gap:5px;text-decoration:none;
+  font-size:.74rem;font-weight:700;color:hsl(6,55%,43%);
+  background:hsl(6,62%,94%);border:1px solid rgba(169,56,43,.26);
+  padding:3px 11px;border-radius:999px;transition:all .18s var(--ease);
+}
+.wb-top-pill:hover{background:hsl(6,55%,43%);color:#fff}
+.wb-banner{
+  background:var(--card);border:1px solid var(--line-strong);
+  border-left:4px solid hsl(6,55%,43%);border-radius:16px;
+  padding:18px 22px;box-shadow:var(--sh-sm);margin-bottom:26px;
+  display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;
+}
+.wb-kick{
+  display:inline-flex;align-items:center;gap:7px;
+  font-size:.71rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:hsl(6,55%,43%);margin-bottom:4px;
+}
+.wb-kick .wbadge{
+  background:hsl(6,55%,43%);color:#fff;padding:1.5px 8px;border-radius:999px;font-size:.65rem;
+}
+.wb-banner h3{margin:0 0 5px;font-size:1.16rem;font-weight:800;color:var(--ink)}
+.wb-banner p{margin:0 0 10px;font-size:.86rem;color:var(--ink2);line-height:1.62}
+.wb-metrics{display:flex;flex-wrap:wrap;gap:8px;font-size:.77rem;font-variant-numeric:tabular-nums}
+.wb-metrics span{
+  background:var(--bg);border:1px solid var(--line);
+  padding:3px 10px;border-radius:999px;color:var(--ink2);font-weight:600;
+}
+.wb-metrics b.red{color:hsl(6,55%,43%)}
+.wb-metrics b.amb{color:var(--amber)}
+.wb-metrics b.grn{color:var(--green)}
+.wb-cta{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  background:hsl(6,55%,43%);color:#fff;text-decoration:none;
+  font-weight:700;font-size:.89rem;padding:11px 20px;border-radius:12px;
+  box-shadow:0 8px 20px -8px rgba(169,56,43,.45);
+  transition:all .18s var(--ease);white-space:nowrap;
+}
+.wb-cta:hover{background:hsl(6,58%,36%);transform:translateY(-1px)}
+.ch-weak-pill{
+  display:inline-block;font-size:.68rem;font-weight:700;
+  color:hsl(6,55%,43%);background:hsl(6,62%,94%);border:1px solid rgba(169,56,43,.24);
+  padding:1px 7px;border-radius:999px;margin-left:5px;
+}
+@media(max-width:780px){
+  .wb-banner{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -182,13 +232,16 @@ footer{
   <header class="masthead">
     <div class="toprow">
       <div class="crumb">IELTS Vocabulary · Master Reading Atlas</div>
-      <span class="edition-pill">全书 22 章 · 3,674 核心词</span>
+      <div class="top-right">
+        <a class="wb-top-pill" href="./review/">🎯 薄弱词攻坚中心 <b data-wb-badge="active" style="display:none">0</b></a>
+        <span class="edition-pill">全书 22 章 · 3,674 核心词</span>
+      </div>
     </div>
     <div class="title-row">
       <h1>《雅思词汇真经》全书精读总站</h1>
       <span class="sub-serif">Original IELTS Academic Reading Atlas</span>
     </div>
-    <p class="intro">手机只需收藏这一个总入口。自 <strong>Ch.13A（p.160）</strong> 起全面执行<strong>原创雅思学术阅读训练规范</strong>：单篇贯通学术长文（100% 覆盖当页原书必学义 + 交卷后权威文献溯源）、3 组 13 分全英文官方指令多题型阅读、长难句防坑拆解、同义词三分法与易混辨析、0% 重复独立填空及英音按需秒开；往期独立站与 Ch.6–11 词表均统一收纳在此。</p>
+    <p class="intro">手机只需收藏这一个总入口。自 <strong>Ch.13A（p.160）</strong> 起全面执行<strong>原创雅思学术阅读训练规范</strong>：单篇贯通学术长文（100% 覆盖当页原书必学义 + 交卷后权威文献溯源）、3 组 13 分全英文官方指令多题型阅读、长难句防坑拆解、同义词三分法与易混辨析、0% 重复独立填空及英音按需秒开；全站已打通<strong>「薄弱词与顽固错词云端攻坚中心」</strong>，自动聚合跨章节错词并按记忆原理闭环温故。</p>
     <div class="stats">
       <div class="stat"><b id="stLive">19</b><span>已上线学习期数</span></div>
       <div class="stat"><b>p.040–169</b><span>当前覆盖（Ch.13 全章完结）</span></div>
@@ -220,6 +273,24 @@ footer{
     </div>
   </section>
 
+  <section class="wb-banner" aria-label="薄弱词与顽固错词云端攻坚中心">
+    <div>
+      <div class="wb-kick"><span class="wbadge">CLOUD CLINIC</span><span>跨章节记忆引擎 · LEECH 三阶主动提取 · 支持跨设备云同步</span></div>
+      <h3>🎯 薄弱词与顽固错词云端攻坚中心</h3>
+      <p>自动捕获你在各章初学与复习中的<strong>答错词与模糊词</strong>：错 ≥2 次列为 🔴 高频顽固词，需跨轮次<strong>连对 3 次 + 至少通过 1 次拼写或语境填空主动提取</strong>才算真正攻克；支持一键跨设备同步码与私有云自动备份。</p>
+      <div class="wb-metrics">
+        <span>🔴 高频顽固词 <b class="red" id="hubLeech">0</b></span>
+        <span>🟠 易错/模糊 <b class="amb" id="hubFragile">0</b></span>
+        <span>📅 今日待温故 <b class="amb" id="hubDue">0</b></span>
+        <span>🟢 已攻克档案 <b class="grn" id="hubGrad">0</b></span>
+        <span id="hubCloudTag">☁️ 同设备实时汇总 · 支持跨端同步</span>
+      </div>
+    </div>
+    <div>
+      <a class="wb-cta" href="./review/">进入薄弱词攻坚 →</a>
+    </div>
+  </section>
+
   <div class="sec-head">
     <div>
       <h3>全书 22 章全景目录与直达入口</h3>
@@ -238,36 +309,37 @@ footer{
 
   <footer>
     <span>tabi-shiori / ielts-reading · 统一总入口</span>
-    <span>各期复习进度独立保存在本机浏览器，支持 JSON 导入导出备份</span>
+    <span>支持跨章节薄弱词自动汇总、私有云同步与全站 JSON 备份</span>
   </footer>
 </div>
 
+<script src="./shared/weakbook.js"></script>
 <script>
 const ITEMS = [
   // Current Series on this Hub
-  { cat: 'c2', badge: 'c2', blab: '原创学术阅读 · 最新', tag: 'CH.13B · 本站', title: '建筑场所（下篇 · 完结）', desc: '原创雅思学术阅读 · 3 组 13 分多题型（779 词 §A–§F）：战后商业外迁与旧楼孵化、蕴含碳与密封幕墙反思、最小干预修缮与保壳改芯更新。62 词原书义 100% 覆盖。', pages: 'p.165–169', meta: '62 词 · 13 分阅读 · 183 英音', href: './ch13b/', ext: false },
-  { cat: 'c2', badge: 'c2', blab: '原创学术阅读', tag: 'CH.13A · 本站', title: '建筑场所（上篇）', desc: '原创雅思学术阅读 · 3 组 13 分多题型（795 词 §A–§F）：前工业水平庄园与砖石阁楼、钢混骨架与安全电梯反转、门厅缓冲与市政给排水配套。72 词原书义 100% 覆盖。', pages: 'p.160–164', meta: '72 词 · 13 分阅读 · 208 英音', href: './ch13a/', ext: false },
-  { cat: 'c2', badge: 'c2', blab: 'C1+/C2 · 单篇贯通', tag: 'CH.12B · 本站', title: '饮食健康（下篇 · 完结）', desc: '单篇贯通版（793 词 §A–§F 因果闭环）：体外之胃熟食假说、发酵破解乳糖、抗菌香料与极乐点化学。85 词全词性多义。', pages: 'p.152–158', meta: '85 词 · 241 英音', href: './ch12b/', ext: false },
-  { cat: 'c2', badge: 'c2', blab: 'C1+/C2 · 已升级', tag: 'CH.12A · 本站', title: '饮食健康（上篇）', desc: '现代公共餐饮与罐藏保鲜革命 + 咖啡馆启蒙、坏血病试验与哥伦布大交换。88 词全词性多义 + 长难句迁移。', pages: 'p.146–151', meta: '88 词 · 250 英音', href: './ch12a/', ext: false },
+  { chId: 'ch13b', cat: 'c2', badge: 'c2', blab: '原创学术阅读 · 最新', tag: 'CH.13B · 本站', title: '建筑场所（下篇 · 完结）', desc: '原创雅思学术阅读 · 3 组 13 分多题型（779 词 §A–§F）：战后商业外迁与旧楼孵化、蕴含碳与密封幕墙反思、最小干预修缮与保壳改芯更新。62 词原书义 100% 覆盖。', pages: 'p.165–169', meta: '62 词 · 13 分阅读 · 183 英音', href: './ch13b/', ext: false },
+  { chId: 'ch13a', cat: 'c2', badge: 'c2', blab: '原创学术阅读', tag: 'CH.13A · 本站', title: '建筑场所（上篇）', desc: '原创雅思学术阅读 · 3 组 13 分多题型（795 词 §A–§F）：前工业水平庄园与砖石阁楼、钢混骨架与安全电梯反转、门厅缓冲与市政给排水配套。72 词原书义 100% 覆盖。', pages: 'p.160–164', meta: '72 词 · 13 分阅读 · 208 英音', href: './ch13a/', ext: false },
+  { chId: 'ch12b', cat: 'c2', badge: 'c2', blab: 'C1+/C2 · 单篇贯通', tag: 'CH.12B · 本站', title: '饮食健康（下篇 · 完结）', desc: '单篇贯通版（793 词 §A–§F 因果闭环）：体外之胃熟食假说、发酵破解乳糖、抗菌香料与极乐点化学。85 词全词性多义。', pages: 'p.152–158', meta: '85 词 · 241 英音', href: './ch12b/', ext: false },
+  { chId: 'ch12a', cat: 'c2', badge: 'c2', blab: 'C1+/C2 · 已升级', tag: 'CH.12A · 本站', title: '饮食健康（上篇）', desc: '现代公共餐饮与罐藏保鲜革命 + 咖啡馆启蒙、坏血病试验与哥伦布大交换。88 词全词性多义 + 长难句迁移。', pages: 'p.146–151', meta: '88 词 · 250 英音', href: './ch12a/', ext: false },
 
   // Ch.3-5 Standalone Repos
-  { cat: 'c1', badge: 'c1', blab: 'C1 纪实标杆', tag: 'CH.5E · 独立站', title: '学校教育（终章）', desc: '1854 伦敦宽街水泵霍乱调查 + 康奈尔达克效应与课堂反馈实验。', pages: 'p.078–084', meta: '88 词', href: 'https://tabi-shiori.github.io/ielts-ch5e/', ext: true },
-  { cat: 'c1', badge: 'c1', blab: 'C1+ 学术长文', tag: 'CH.5D · 独立站', title: '学校教育（完结篇）', desc: '从经院信条到开放实验室：现代大学如何重塑人类求知。', pages: 'p.072–077', meta: '81 词', href: 'https://tabi-shiori.github.io/ielts-ch5d/', ext: true },
-  { cat: 'c1', badge: 'c1', blab: 'C1 科学史', tag: 'CH.5C · 独立站', title: '学校教育（续）', desc: '人类如何学会丈量世界：从古希腊哲思到现代精密科学。', pages: 'p.066–071', meta: '75 词', href: 'https://tabi-shiori.github.io/ielts-ch5c/', ext: true },
+  { chId: 'ch5e', cat: 'c1', badge: 'c1', blab: 'C1 纪实标杆', tag: 'CH.5E · 独立站', title: '学校教育（终章）', desc: '1854 伦敦宽街水泵霍乱调查 + 康奈尔达克效应与课堂反馈实验。', pages: 'p.078–084', meta: '88 词', href: 'https://tabi-shiori.github.io/ielts-ch5e/', ext: true },
+  { chId: 'ch5d', cat: 'c1', badge: 'c1', blab: 'C1+ 学术长文', tag: 'CH.5D · 独立站', title: '学校教育（完结篇）', desc: '从经院信条到开放实验室：现代大学如何重塑人类求知。', pages: 'p.072–077', meta: '81 词', href: 'https://tabi-shiori.github.io/ielts-ch5d/', ext: true },
+  { chId: 'ch5c', cat: 'c1', badge: 'c1', blab: 'C1 科学史', tag: 'CH.5C · 独立站', title: '学校教育（续）', desc: '人类如何学会丈量世界：从古希腊哲思到现代精密科学。', pages: 'p.066–071', meta: '75 词', href: 'https://tabi-shiori.github.io/ielts-ch5c/', ext: true },
   { cat: 'c1', badge: 'c1', blab: '早期精读版', tag: 'CH.5B · 独立站', title: '学校教育（下）', desc: '早期模板版学校教育中段复习页（wordcards + 测验）。', pages: 'p.060–065', meta: '独立站', href: 'https://tabi-shiori.github.io/ielts-ch5b/', ext: true },
   { cat: 'c1', badge: 'c1', blab: '早期精读版', tag: 'CH.5A · 独立站', title: '学校教育（上）', desc: '第 5 章起始复习页。', pages: 'p.054–059', meta: '独立站', href: 'https://tabi-shiori.github.io/ielts-ch5/', ext: true },
   { cat: 'c1', badge: 'c1', blab: '早期精读版', tag: 'CH.4 · 独立站', title: '太空探索', desc: '太空探索章节词汇复习页。', pages: 'p.046–051', meta: '75 词', href: 'https://tabi-shiori.github.io/ielts-ch4/', ext: true },
   { cat: 'c1', badge: 'c1', blab: '早期精读版', tag: 'CH.3 · 独立站', title: '动物保护（后半）', desc: '动物保护后半段词汇复习页。', pages: 'p.040–043', meta: '46 词', href: 'https://tabi-shiori.github.io/ielts-ch3/', ext: true },
 
   // Ch.6-11 Archive (GPT version — complete wordlists & audio, can refactor on demand)
-  { cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.6 · WILDWORDS', title: '科技发明', desc: '词表与英音完整（122 词）；短文篇幅偏短（~255 词），需要时可按现行标准重铸。', pages: 'p.086–094', meta: '122 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch6/', ext: true },
-  { cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.7 · WILDWORDS', title: '文化历史', desc: '词表与英音完整（79 词）；可按需重铸为长文与零重复填空。', pages: 'p.096–101', meta: '79 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch7/', ext: true },
-  { cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.8 · WILDWORDS', title: '语言演化', desc: '词表与英音完整（68 词）；含复数词尾辨音小实验。', pages: 'p.104–108', meta: '68 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch8/', ext: true },
-  { cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.9A · WILDWORDS', title: '娱乐运动（上篇）', desc: '词表与英音完整（82 词）；可按需重铸为学术长文。', pages: 'p.110–115', meta: '82 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch9/', ext: true },
-  { cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.9B · WILDWORDS', title: '娱乐运动（下篇）', desc: '词表与英音完整（94 词）；虚构微故事版，可按需重铸。', pages: 'p.116–122', meta: '94 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch9b/', ext: true },
-  { cat: 'arc', badge: 'arc', blab: '归档 · 建议重铸', tag: 'CH.10A · WILDWORDS', title: '物品材料（上篇）', desc: '词表与多词性整理扎实（89 词），但正文为虚构旅馆故事，推荐后续重铸。', pages: 'p.124–129', meta: '89 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch10/', ext: true },
-  { cat: 'arc', badge: 'arc', blab: '归档 · 建议重铸', tag: 'CH.10B · WILDWORDS', title: '物品材料（下篇）', desc: '词表完整（63 词），正文偏短（200 词）且虚构，推荐后续重铸。', pages: 'p.130–133', meta: '63 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch10b/', ext: true },
-  { cat: 'arc', badge: 'arc', blab: '归档 · 建议重铸', tag: 'CH.11 · WILDWORDS', title: '时尚潮流', desc: '词表与多词性扎实（113 词），但正文偏碎短句，推荐重铸。', pages: 'p.136–143', meta: '113 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch11/', ext: true },
+  { chId: 'ch6', cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.6 · WILDWORDS', title: '科技发明', desc: '词表与英音完整（122 词）；短文篇幅偏短（~255 词），需要时可按现行标准重铸。', pages: 'p.086–094', meta: '122 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch6/', ext: true },
+  { chId: 'ch7', cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.7 · WILDWORDS', title: '文化历史', desc: '词表与英音完整（79 词）；可按需重铸为长文与零重复填空。', pages: 'p.096–101', meta: '79 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch7/', ext: true },
+  { chId: 'ch8', cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.8 · WILDWORDS', title: '语言演化', desc: '词表与英音完整（68 词）；含复数词尾辨音小实验。', pages: 'p.104–108', meta: '68 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch8/', ext: true },
+  { chId: 'ch9a', cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.9A · WILDWORDS', title: '娱乐运动（上篇）', desc: '词表与英音完整（82 词）；可按需重铸为学术长文。', pages: 'p.110–115', meta: '82 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch9/', ext: true },
+  { chId: 'ch9b', cat: 'arc', badge: 'arc', blab: '归档 · 可重铸', tag: 'CH.9B · WILDWORDS', title: '娱乐运动（下篇）', desc: '词表与英音完整（94 词）；虚构微故事版，可按需重铸。', pages: 'p.116–122', meta: '94 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch9b/', ext: true },
+  { chId: 'ch10a', cat: 'arc', badge: 'arc', blab: '归档 · 建议重铸', tag: 'CH.10A · WILDWORDS', title: '物品材料（上篇）', desc: '词表与多词性整理扎实（89 词），但正文为虚构旅馆故事，推荐后续重铸。', pages: 'p.124–129', meta: '89 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch10/', ext: true },
+  { chId: 'ch10b', cat: 'arc', badge: 'arc', blab: '归档 · 建议重铸', tag: 'CH.10B · WILDWORDS', title: '物品材料（下篇）', desc: '词表完整（63 词），正文偏短（200 词）且虚构，推荐后续重铸。', pages: 'p.130–133', meta: '63 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch10b/', ext: true },
+  { chId: 'ch11', cat: 'arc', badge: 'arc', blab: '归档 · 建议重铸', tag: 'CH.11 · WILDWORDS', title: '时尚潮流', desc: '词表与多词性扎实（113 词），但正文偏碎短句，推荐重铸。', pages: 'p.136–143', meta: '113 词', href: 'https://tabi-shiori.github.io/wildwords-reading/ielts-ch11/', ext: true },
 
   // Upcoming Roadmap Ch.14-22 + Early Ch.1-2
   { cat: 'soon', badge: 'soon', blab: '下一期连载', tag: 'CH.14 · 路线图', title: '交通旅行', desc: '规划拆为 14A / 14B 两期，切入铁路、航空与远洋导航史。', pages: 'p.172–181', meta: '134 词', href: '', ext: false },
@@ -283,11 +355,28 @@ const ITEMS = [
 ];
 
 const grid = document.getElementById('grid');
+let wbStats = { leech: 0, fragile: 0, dueNow: 0, graduated: 0, byChapter: {} };
+if (window.IELTSWeakbook) {
+  wbStats = window.IELTSWeakbook.getStats();
+  document.getElementById('hubLeech').textContent = wbStats.leech;
+  document.getElementById('hubFragile').textContent = wbStats.fragile;
+  document.getElementById('hubDue').textContent = wbStats.dueNow;
+  document.getElementById('hubGrad').textContent = wbStats.graduated;
+  const cfg = window.IELTSWeakbook.loadCloudConfig();
+  if (cfg.provider === 'gist' && cfg.gistId) {
+    document.getElementById('hubCloudTag').textContent = '☁️ GitHub 私有云自动同步已开启';
+  } else if (cfg.provider === 'webhook' && cfg.webhookUrl) {
+    document.getElementById('hubCloudTag').textContent = '☁️ Google 云表格同步已开启';
+  }
+}
+
 function render(filter){
   const list = ITEMS.filter(x => filter === 'all' || x.cat === filter);
   grid.innerHTML = list.map(x => {
+    const chSt = x.chId && wbStats.byChapter ? wbStats.byChapter[x.chId] : null;
+    const weakPill = chSt && chSt.active > 0 ? '<span class="ch-weak-pill">薄弱 ' + chSt.active + '</span>' : '';
     const inner =
-      '<div class="card-top"><span class="ch-tag">' + x.tag + '</span><span class="pill ' + x.badge + '">' + x.blab + '</span></div>' +
+      '<div class="card-top"><span class="ch-tag">' + x.tag + weakPill + '</span><span class="pill ' + x.badge + '">' + x.blab + '</span></div>' +
       '<h4>' + x.title + '</h4>' +
       '<p>' + x.desc + '</p>' +
       '<div class="card-foot"><span>' + x.pages + ' · ' + x.meta + '</span>' + (x.href ? '<b>进入阅读 ' + (x.ext ? '↗' : '→') + '</b>' : '<span>未上线</span>') + '</div>';
