@@ -967,7 +967,7 @@ function drawFromDeck(pool, seenSet, limit){
 // ---------- state ----------
 let S = {};
 function load(){ try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); S = (o && o.states) || {}; } catch(e) { S = {}; } }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify({ states: S })); } catch(e) {} refreshStats(); }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify({ states: S })); } catch(e) {} refreshStats(); if (window.IELTSWeakbook && window.IELTSWeakbook.scheduleAutoCloudSync) window.IELTSWeakbook.scheduleAutoCloudSync(); }
 function isDue(w){ const s = S[w]; return !s || s.due <= today(); }
 function isMastered(w){ const s = S[w]; return !!s && s.level >= 1 && s.last === 'ok'; }
 function mark(w, r, mod){
@@ -1892,7 +1892,7 @@ $('#wSub').addEventListener('click', e => {
 });
 $('#wlist').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (b) openCard(b.dataset.card); });
 
-window.jumpToWord = jumpToWord; window.openCard = openCard;
+window.jumpToWord = jumpToWord; window.openCard = openCard; window.load = load; window.refreshStats = refreshStats;
 load(); showPassage(0); renderWriting(); refreshStats();
 </script>
 </body>

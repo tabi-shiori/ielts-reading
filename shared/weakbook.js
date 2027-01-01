@@ -819,19 +819,118 @@
   var GIST_FILENAME = 'ielts-zhenjing-cloud-sync.json';
   var syncInFlight = false;
   var autoSyncTimer = null;
+  var pendingCloudPush = false;
+  var lastAutoPullAt = 0;
+
+  function notifyPageSynced() {
+    updateBadges();
+    if (typeof global.load === 'function' && typeof global.refreshStats === 'function') {
+      try { global.load(); global.refreshStats(); } catch (e) {}
+    }
+    if (typeof global.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      try { global.dispatchEvent(new CustomEvent('wb:synced', { detail: getStats() })); } catch (e) {}
+    }
+  }
+
+  function isCloudReady(cfg) {
+    cfg = cfg || loadCloudConfig();
+    if (!cfg || cfg.provider === 'none') return false;
+    if (cfg.provider === 'gist') return !!(cfg.gistToken && cfg.gistId);
+    if (cfg.provider === 'webhook') return !!cfg.webhookUrl;
+    return false;
+  }
+
+  function generatePairingLink() {
+    var cfg = loadCloudConfig();
+    if (!isCloudReady(cfg)) throw new Error('请先在本机完成首次云端连接，再生成另一台设备的一键配对链接');
+    var payload = {
+      p: cfg.provider,
+      gt: cfg.gistToken || '',
+      gi: cfg.gistId || '',
+      wu: cfg.webhookUrl || '',
+      sk: cfg.syncKey || 'default'
+    };
+    var b64 = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+    var base = 'https://tabi-shiori.github.io/ielts-reading/review/';
+    if (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin)) {
+      var path = window.location.pathname;
+      var rootIdx = path.indexOf('/ielts-reading/');
+      if (rootIdx >= 0) base = window.location.origin + path.slice(0, rootIdx + 15) + 'review/';
+    }
+    return base + '#wbpair=' + b64;
+  }
+
+  function checkCloudPairingHash() {
+    if (typeof window === 'undefined' || !window.location || !window.location.hash) return false;
+    var m = window.location.hash.match(/[#&]wbpair=([A-Za-z0-9_-]+)/);
+    if (!m) return false;
+    try {
+      var json = new TextDecoder().decode(base64UrlToBytes(m[1]));
+      var p = JSON.parse(json);
+      if (!p || !p.p) return false;
+      var cfg = {
+        provider: p.p,
+        autoSync: true,
+        gistToken: p.gt || '',
+        gistId: p.gi || '',
+        webhookUrl: p.wu || '',
+        syncKey: p.sk || 'default'
+      };
+      saveCloudConfig(cfg);
+      if (window.history && window.history.replaceState) {
+        var cleanHash = window.location.hash.replace(/([#&])wbpair=[A-Za-z0-9_-]+&?/, '$1').replace(/^[#&]+$/, '');
+        window.history.replaceState(null, '', window.location.pathname + window.location.search + cleanHash);
+      }
+      cloudSyncNow('both').then(function () {
+        notifyPageSynced();
+        if (typeof global.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+          global.dispatchEvent(new CustomEvent('wb:paired', { detail: cfg }));
+        }
+      }).catch(function () {});
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
 
   async function gistCreate(token) {
-    if (!token) throw new Error('请先填写 GitHub Personal Access Token（仅勾选 gist 权限即可）');
+    if (!token) throw new Error('请先粘贴 GitHub 云同步密钥（仅勾选 gist 权限即可）');
+    // Check if an existing IELTS Zhenjing sync gist already exists on this account so devices auto-discover!
+    var trimmed = token.trim();
+    var headers = {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + trimmed
+    };
+    try {
+      var listRes = await fetch('https://api.github.com/gists?per_page=30', { method: 'GET', headers: headers, cache: 'no-store' });
+      if (listRes.ok) {
+        var listData = await listRes.json();
+        if (Array.isArray(listData)) {
+          for (var i = 0; i < listData.length; i++) {
+            var g = listData[i];
+            if (g && g.files && g.files[GIST_FILENAME]) {
+              // Found existing cloud weakbook! Connect & bidirectional merge automatically!
+              var cfgFound = loadCloudConfig();
+              cfgFound.provider = 'gist';
+              cfgFound.autoSync = true;
+              cfgFound.gistToken = trimmed;
+              cfgFound.gistId = g.id;
+              saveCloudConfig(cfgFound);
+              await cloudSyncNow('both');
+              notifyPageSynced();
+              return { gistId: g.id, htmlUrl: g.html_url, reusedExisting: true };
+            }
+          }
+        }
+      }
+    } catch (e) {}
+
     var snap = exportFullSnapshot();
     var files = {};
     files[GIST_FILENAME] = { content: JSON.stringify(snap, null, 2) };
     var res = await fetch('https://api.github.com/gists', {
       method: 'POST',
-      headers: {
-        'Accept': 'application/vnd.github+json',
-        'Authorization': 'Bearer ' + token.trim(),
-        'Content-Type': 'application/json'
-      },
+      headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
       body: JSON.stringify({
         description: '《雅思词汇真经》薄弱词与全站学习进度私有云同步库 (IELTS Zhenjing Cloud Weakbook)',
         public: false,
@@ -840,33 +939,35 @@
     });
     if (!res.ok) {
       var errTxt = await res.text();
-      throw new Error('创建私有 Gist 失败（HTTP ' + res.status + '）：请确认 Token 有效且已开启 Gist 读写权限。' + (errTxt ? ' ' + errTxt.slice(0, 100) : ''));
+      throw new Error('开启云同步失败（HTTP ' + res.status + '）：请确认密钥有效且已勾选 Gist 权限。' + (errTxt ? ' ' + errTxt.slice(0, 100) : ''));
     }
     var data = await res.json();
     var cfg = loadCloudConfig();
     cfg.provider = 'gist';
-    cfg.gistToken = token.trim();
+    cfg.autoSync = true;
+    cfg.gistToken = trimmed;
     cfg.gistId = data.id;
     saveCloudConfig(cfg);
 
     var store = loadStore();
     store.lastCloudSyncAt = Date.now();
     saveStore(store, true);
-    return { gistId: data.id, htmlUrl: data.html_url };
+    notifyPageSynced();
+    return { gistId: data.id, htmlUrl: data.html_url, reusedExisting: false };
   }
 
-  async function cloudSyncNow(mode) {
+  async function cloudSyncNow(mode, opts) {
     // mode: 'both' (pull -> merge -> push), 'pull', 'push'
     mode = mode || 'both';
+    opts = opts || {};
     var cfg = loadCloudConfig();
-    if (cfg.provider === 'none') throw new Error('尚未配置云端同步通道');
+    if (!isCloudReady(cfg)) throw new Error('尚未配置云端同步通道');
     if (syncInFlight) return { busy: true };
     syncInFlight = true;
 
     try {
       var mergeRes = null;
       if (cfg.provider === 'gist') {
-        if (!cfg.gistToken || !cfg.gistId) throw new Error('请填写完整的 GitHub Token 与 Gist ID');
         var headers = {
           'Accept': 'application/vnd.github+json',
           'Authorization': 'Bearer ' + cfg.gistToken.trim()
@@ -884,23 +985,27 @@
             var remoteSnap = JSON.parse(fObj.content);
             mergeRes = mergeFullSnapshot(remoteSnap, true);
           }
+          lastAutoPullAt = Date.now();
         }
         if (mode === 'both' || mode === 'push') {
           var snapToPush = exportFullSnapshot();
           var files = {};
-          files[GIST_FILENAME] = { content: JSON.stringify(snapToPush, null, 2) };
+          files[GIST_FILENAME] = { content: JSON.stringify(snapToPush) };
+          var bodyStr = JSON.stringify({ files: files });
+          var useKeepalive = !!opts.keepalive && bodyStr.length < 55000;
           var patchRes = await fetch('https://api.github.com/gists/' + encodeURIComponent(cfg.gistId.trim()), {
             method: 'PATCH',
             headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
-            body: JSON.stringify({ files: files })
+            body: bodyStr,
+            keepalive: useKeepalive
           });
           if (!patchRes.ok) throw new Error('推送至云端 Gist 失败（HTTP ' + patchRes.status + '）');
+          pendingCloudPush = false;
           var st = loadStore();
           st.lastCloudSyncAt = Date.now();
           saveStore(st, true);
         }
       } else if (cfg.provider === 'webhook') {
-        if (!cfg.webhookUrl) throw new Error('请填写 Google Apps Script Web App URL');
         var url = cfg.webhookUrl.trim();
         var sk = encodeURIComponent(cfg.syncKey || 'default');
         if (mode === 'both' || mode === 'pull') {
@@ -910,21 +1015,25 @@
           if (d1 && d1.snapshot) {
             mergeRes = mergeFullSnapshot(d1.snapshot, true);
           }
+          lastAutoPullAt = Date.now();
         }
         if (mode === 'both' || mode === 'push') {
           var snapW = exportFullSnapshot();
-          // Use text/plain to avoid CORS preflight rejection on Google Apps Script Web Apps
+          var wBody = JSON.stringify({ action: 'push', key: cfg.syncKey || 'default', snapshot: snapW });
           var r2 = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'push', key: cfg.syncKey || 'default', snapshot: snapW })
+            body: wBody,
+            keepalive: !!opts.keepalive && wBody.length < 55000
           });
           if (!r2.ok) throw new Error('推送至云表格失败（HTTP ' + r2.status + '）');
+          pendingCloudPush = false;
           var st2 = loadStore();
           st2.lastCloudSyncAt = Date.now();
           saveStore(st2, true);
         }
       }
+      if (mergeRes) notifyPageSynced();
       return { ok: true, merged: mergeRes, syncedAt: Date.now(), stats: getStats() };
     } finally {
       syncInFlight = false;
@@ -933,13 +1042,27 @@
 
   function scheduleAutoCloudSync() {
     var cfg = loadCloudConfig();
-    if (cfg.provider === 'none' || !cfg.autoSync) return;
-    if (cfg.provider === 'gist' && (!cfg.gistToken || !cfg.gistId)) return;
-    if (cfg.provider === 'webhook' && !cfg.webhookUrl) return;
+    if (!isCloudReady(cfg) || !cfg.autoSync) return;
+    pendingCloudPush = true;
     clearTimeout(autoSyncTimer);
     autoSyncTimer = setTimeout(function () {
       cloudSyncNow('both').catch(function () {});
-    }, 3500);
+    }, 1200);
+  }
+
+  function flushPendingCloudSync() {
+    if (!pendingCloudPush) return;
+    var cfg = loadCloudConfig();
+    if (!isCloudReady(cfg) || !cfg.autoSync) return;
+    clearTimeout(autoSyncTimer);
+    cloudSyncNow('push', { keepalive: true }).catch(function () {});
+  }
+
+  function autoPullFromCloudIfReady(force) {
+    var cfg = loadCloudConfig();
+    if (!isCloudReady(cfg) || !cfg.autoSync) return;
+    if (!force && (Date.now() - lastAutoPullAt < 15000)) return;
+    cloudSyncNow(pendingCloudPush ? 'both' : 'pull').catch(function () {});
   }
 
   function getDynamicMetaCache() {
@@ -961,17 +1084,32 @@
     }, 180);
   }
 
+  function bootLifecycle() {
+    var pairedNow = checkCloudPairingHash();
+    scanOriginChapters();
+    updateBadges();
+    checkChapterDeepLink();
+    if (!pairedNow) {
+      autoPullFromCloudIfReady(true);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') {
+        flushPendingCloudSync();
+      } else if (document.visibilityState === 'visible') {
+        autoPullFromCloudIfReady(false);
+      }
+    });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', flushPendingCloudSync);
+      window.addEventListener('focus', function () { autoPullFromCloudIfReady(false); });
+    }
+  }
+
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', function () {
-        scanOriginChapters();
-        updateBadges();
-        checkChapterDeepLink();
-      });
+      document.addEventListener('DOMContentLoaded', bootLifecycle);
     } else {
-      scanOriginChapters();
-      updateBadges();
-      checkChapterDeepLink();
+      bootLifecycle();
     }
   }
 
@@ -1001,6 +1139,9 @@
     applySyncCode: applySyncCode,
     loadCloudConfig: loadCloudConfig,
     saveCloudConfig: saveCloudConfig,
+    isCloudReady: isCloudReady,
+    generatePairingLink: generatePairingLink,
+    scheduleAutoCloudSync: scheduleAutoCloudSync,
     gistCreate: gistCreate,
     cloudSyncNow: cloudSyncNow
   };

@@ -356,7 +356,9 @@ const ITEMS = [
 
 const grid = document.getElementById('grid');
 let wbStats = { leech: 0, fragile: 0, dueNow: 0, graduated: 0, byChapter: {} };
-if (window.IELTSWeakbook) {
+let curFilter = 'all';
+function refreshHubWeakbook() {
+  if (!window.IELTSWeakbook) return;
   wbStats = window.IELTSWeakbook.getStats();
   document.getElementById('hubLeech').textContent = wbStats.leech;
   document.getElementById('hubFragile').textContent = wbStats.fragile;
@@ -364,13 +366,16 @@ if (window.IELTSWeakbook) {
   document.getElementById('hubGrad').textContent = wbStats.graduated;
   const cfg = window.IELTSWeakbook.loadCloudConfig();
   if (cfg.provider === 'gist' && cfg.gistId) {
-    document.getElementById('hubCloudTag').textContent = '☁️ GitHub 私有云自动同步已开启';
+    document.getElementById('hubCloudTag').textContent = '☁️ 多设备全自动云同步已开启';
   } else if (cfg.provider === 'webhook' && cfg.webhookUrl) {
-    document.getElementById('hubCloudTag').textContent = '☁️ Google 云表格同步已开启';
+    document.getElementById('hubCloudTag').textContent = '☁️ Google 云表格自动同步已开启';
   }
 }
+refreshHubWeakbook();
+window.addEventListener('wb:synced', () => { refreshHubWeakbook(); render(curFilter); });
 
 function render(filter){
+  curFilter = filter;
   const list = ITEMS.filter(x => filter === 'all' || x.cat === filter);
   grid.innerHTML = list.map(x => {
     const chSt = x.chId && wbStats.byChapter ? wbStats.byChapter[x.chId] : null;
