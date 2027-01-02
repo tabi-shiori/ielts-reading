@@ -306,6 +306,22 @@ nav.tabs button.on{color:var(--ink);border-color:var(--red);font-weight:700}
 .lex-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0}
 
 /* ---- Cloud Sync & Principles ---- */
+.cloud-card [hidden],#t-cloud [hidden]{display:none!important}
+.cloud-card{min-width:0;overflow-wrap:anywhere}
+.cloud-card .row{flex-wrap:wrap}
+.cloud-card .btn{white-space:normal;max-width:100%}
+.cloud-card .sync-area,.sync-note{margin-top:10px}
+.cloud-card ol{font-size:.86rem;line-height:1.7;padding-left:1.35rem}
+.cloud-card summary{cursor:pointer;white-space:normal}
+.sync-summary{border-left:4px solid var(--green)}
+.sync-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.sync-fields .wide{grid-column:1/-1}
+.sync-fields label{font-size:.8rem;font-weight:700;display:grid;gap:4px;min-width:0}
+.sync-fields input,.cloud-in{min-width:0}
+#pairCodeOut{user-select:all;color:var(--green);font-weight:bold;letter-spacing:.04em}
+#pairCodeIn{max-width:25em}
+@media(max-width:620px){.sync-fields{grid-template-columns:minmax(0,1fr)}.cloud-card input.cloud-in{font-size:16px}}
+
 .cloud-card h3{margin:0 0 6px;font-size:1.05rem;display:flex;align-items:center;gap:8px}
 .cloud-card p{margin:0 0 12px;font-size:.85rem;color:var(--ink2);line-height:1.65}
 .sync-area{
@@ -363,6 +379,9 @@ footer{
 }
 
 @media(max-width:760px){
+  nav.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;font-size:.86rem}
+  nav.tabs button{white-space:normal;padding:9px 3px;min-height:44px}
+  nav.tabs button.on{background:var(--soft);border-radius:8px 8px 0 0}
   .stats-grid{grid-template-columns:repeat(2,1fr)}
   .ctrl-grid{grid-template-columns:1fr 1fr}
   .fbar{grid-template-columns:1fr 1fr}
@@ -386,7 +405,7 @@ footer{
       <div class="crumb">IELTS Vocabulary · Weak-Word &amp; Leech Cloud Clinic</div>
       <div class="top-actions">
         <a href="../" class="pill-link">← 全书总目录</a>
-        <button type="button" class="pill-link" id="cloudTopBtn">☁️ 云同步：本地实时</button>
+        <button type="button" class="pill-link" id="cloudTopBtn">☁️ 仅本机保存</button>
         <button type="button" class="pill-link" id="spdBtn">🔊 语速 1.0×</button>
       </div>
     </div>
@@ -394,7 +413,7 @@ footer{
       <h1>薄弱词与顽固错词云端攻坚中心</h1>
       <span class="sub-serif">Active Retrieval &amp; Leech Clinic</span>
     </div>
-    <p class="intro">自动跨章节汇总全站（<strong>Ch.5C–Ch.22</strong>）初学与复习中的答错词及模糊词。基于认知心理学<strong>提取效应（Testing Effect）</strong>与<strong>顽固词干预机制（Leech Gate）</strong>：累计错 ≥2 次自动列为 🔴 高频顽固词，必须跨轮次<strong>连续答对 3 次且至少通过 1 次「主动拼写或语境填空」</strong>，方能真正脱帽毕业。</p>
+    <p class="intro">已收录 <strong>Ch.3–14A</strong> 共 20 期。本站 5 期逐题记录，早期 15 期从同一浏览器导入最近一次学习状态。累计错 2 次进入顽固词队列，<strong>跨轮次连对 3 次</strong>，其中至少一次手动拼写或填空正确，即可攻克。</p>
     <div class="stats-grid">
       <button type="button" class="st-card leech" data-jump-tier="leech">
         <div class="st-k">🔴 高频顽固词 · LEECH</div>
@@ -437,7 +456,8 @@ footer{
           <select id="arMode">
             <option value="smart">🧠 智能三阶闭环（辨析 → 语境/同替 → 拼写终审）</option>
             <option value="spell">✍️ 主动拼写听写专场（直通主动产出认证）</option>
-            <option value="cloze">🧩 学术语境填空专场（直通主动产出认证）</option>
+            <option value="cloze">🧩 学术语境四选一（识别练习）</option>
+            <option value="typedCloze">✍️ 学术语境手填（主动产出认证）</option>
             <option value="syn">🔄 雅思同义替换专场</option>
             <option value="meaning">👁️ 易混词义辨析快筛</option>
           </select>
@@ -495,77 +515,95 @@ footer{
 
     <!-- TAB 4: CLOUD SYNC & COGNITIVE PRINCIPLES -->
     <section id="t-cloud" class="hidden">
-      <div class="card cloud-card" style="border-left:4px solid var(--green)">
-        <h3>☁️ 多设备全自动无感云同步（首次 30 秒配对 · 今后换设备 0 手动操作）</h3>
-        <p>只需首次绑定一次，之后<strong>完全不需要任何手动操作</strong>：在手机上做错的题 <strong>1.2 秒内自动静默上云</strong>（锁屏/关网页前自动保活上传）；换到电脑或 iPad 打开任意章节或本页时，<strong>后台自动拉取最新错题并刷新界面</strong>。</p>
-        <div class="row" style="margin-bottom:10px">
-          <a class="btn ghost small" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=IELTS-Zhenjing-AutoSync" target="_blank" rel="noopener">🔑 第 1 步：打开 GitHub 自动勾选页（直接拉到底点绿色 Generate 复制密钥）↗</a>
+      <div class="card cloud-card sync-summary">
+        <h3>学习进度与云同步</h3>
+        <p>答题先保存在本机。开启自动同步后，页面会先合并云端记录，再上传本机改动。断网或关页时未完成的上传，会在联网并重新打开已授权页面后继续。</p>
+        <div class="row">
+          <span id="syncLabel" class="stage-pill" role="status"></span>
+          <label class="meta"><input type="checkbox" id="autoSyncChk" checked> <span id="autoLabel">连接后自动同步</span></label>
+          <button type="button" class="btn small" id="gistSyncBtn">立即同步</button>
+          <button type="button" class="btn ghost small" id="gistClearBtn">断开连接</button>
         </div>
-        <div style="display:grid;grid-template-columns:1.6fr .9fr;gap:10px;margin-bottom:10px">
-          <input type="password" id="gistTokenIn" class="cloud-in" placeholder="第 2 步：粘贴刚复制的密钥 (ghp_...)" autocomplete="off">
-          <input type="text" id="gistIdIn" class="cloud-in" placeholder="云库 ID（留空即可，系统自动识别或创建）" autocomplete="off">
+        <div class="meta sync-note" id="syncLast"></div>
+        <div class="meta" role="status" id="syncMsg"></div>
+      </div>
+
+      <div id="pairReceive" class="card cloud-card" hidden>
+        <h3>从另一台设备接收设置</h3>
+        <p id="pairInfo">输入原设备单独显示的配对码。请先核对目标云库，再用本设备的凭据连接。</p>
+        <div class="row" id="pairInputs">
+          <input type="password" id="pairCodeIn" class="cloud-in" aria-label="配对码" placeholder="粘贴配对码" maxlength="64" autocomplete="off">
+          <button type="button" class="btn" id="pairOpenBtn">读取连接设置</button>
         </div>
-        <div class="row" style="margin-bottom:8px">
-          <button type="button" class="btn" id="gistCreateBtn">✨ 一键开启全自动云同步</button>
-          <button type="button" class="btn ghost" id="pairLinkBtn">📱 复制另一台设备「一键免输配对链接」</button>
-          <button type="button" class="btn ghost small" id="gistSyncBtn">🔄 立即同步一次</button>
-          <button type="button" class="btn ghost small" id="gistClearBtn">断开绑定</button>
-          <label class="meta" style="display:inline-flex;align-items:center;gap:5px;margin-left:auto;cursor:pointer">
-            <input type="checkbox" id="autoSyncChk" checked> 全程后台自动同步
-          </label>
-        </div>
-        <div class="meta" id="gistMsg"></div>
       </div>
 
       <div class="card cloud-card">
-        <h3>⚡ 备用方式：免绑定一次性同步码 &amp; 全站备份 JSON</h3>
-        <p>如果临时借用别人的设备不想绑定云同步，也可一键复制压缩同步码（或导出 JSON 文件）按最新时间戳与最高错次无损合并。</p>
-        <div class="row" style="margin-bottom:10px">
-          <button type="button" class="btn ghost" id="genCodeBtn">📋 生成并复制一次性同步码</button>
-          <button type="button" class="btn ghost" id="applyCodeBtn">📥 粘贴同步码并合并恢复</button>
-          <button type="button" class="btn ghost" id="dlSnapBtn">💾 下载全站备份 JSON</button>
-          <label class="btn ghost" style="cursor:pointer">📂 导入备份 JSON<input type="file" id="upSnapFile" accept=".json,application/json" hidden></label>
+        <h3>连接 GitHub Gist</h3>
+        <p>使用同一 GitHub 账号的非公开 Gist。每台设备分别授权，可<a class="linkbtn" href="https://github.com/settings/tokens/new?scopes=gist&amp;description=IELTS-Weakbook" target="_blank" rel="noreferrer noopener">创建仅含 gist 权限的限时令牌 ↗</a>。持有 Gist 地址的人也能阅读进度，请勿公开分享。</p>
+        <div class="sync-fields">
+          <label>本设备 GitHub 令牌<input type="password" id="gistTokenIn" class="cloud-in" placeholder="仅本次会话使用" autocomplete="off"></label>
+          <label>Gist ID<input type="text" id="gistIdIn" class="cloud-in" placeholder="留空可查找已有学习库" autocomplete="off" autocapitalize="off"></label>
         </div>
-        <textarea id="syncCodeBox" class="sync-area" placeholder="点击「生成并复制一次性同步码」在此生成，或粘贴 WBZ1:... 同步码后点合并恢复"></textarea>
-        <div class="meta" id="codeMsg" style="margin-top:6px"></div>
+        <button type="button" class="btn" id="gistCreateBtn">连接并合并进度</button>
+        <div class="meta sync-note" id="gistMsg" role="status"></div>
+        <div class="meta sync-note">关闭标签页后可能需要重新授权。曾发送过旧版免输链接时，请先在 GitHub 撤销旧令牌。</div>
       </div>
 
       <div class="card cloud-card">
-        <h3>📊 方式三：Google Sheets 云端可视化错题表联动（可选进阶）</h3>
-        <p>想在 Google Drive 里同时拥有一张自动更新的可视化《雅思薄弱词电子表格》？可在任意空白 Google Sheet 的「扩展程序 → Apps Script」粘贴下方 30 行脚本并部署为 Web 应用，把 URL 填入此处即可双向同步。</p>
-        <div style="display:grid;grid-template-columns:1.6fr .8fr auto;gap:8px;margin-bottom:8px">
-          <input type="url" id="whUrlIn" class="cloud-in" placeholder="https://script.google.com/macros/s/.../exec">
-          <input type="text" id="whKeyIn" class="cloud-in" placeholder="同步分组标识（默认 default）" value="default">
-          <button type="button" class="btn ghost" id="whSyncBtn">连接并同步表格</button>
+        <h3>配对另一台设备</h3>
+        <p>加密链接只包含云库设置，10 分钟内有效。请分开发送链接和配对码。另一台设备仍需独立授权。</p>
+        <button type="button" class="btn ghost" id="pairLinkBtn">生成并复制加密链接</button>
+        <div id="pairOutput" hidden>
+          <div class="meta sync-note" id="pairMsg"></div>
+          <textarea class="sync-area" id="pairUrl" readonly aria-label="加密配对链接"></textarea>
+          <div class="row">配对码 <code id="pairCodeOut"></code>
+            <button type="button" class="btn ghost small" id="copyPairCodeBtn">复制配对码</button>
+            <button type="button" class="btn ghost small" id="pairHideBtn">清除显示</button>
+          </div>
         </div>
-        <div class="meta" id="whMsg" style="margin-bottom:6px"></div>
-        <details>
-          <summary class="linkbtn" style="padding:0">展开查看 Google Apps Script 一键部署脚本（含自动生成可视化错词表）▾</summary>
-          <pre class="code-pre" id="gasCode">function doGet(e) {
-  var key = (e.parameter &amp;&amp; e.parameter.key) || 'default';
-  var raw = PropertiesService.getScriptProperties().getProperty('WB_' + key);
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, snapshot: raw ? JSON.parse(raw) : null }))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-function doPost(e) {
-  var body = JSON.parse(e.postData.contents);
-  var key = body.key || 'default';
-  PropertiesService.getScriptProperties().setProperty('WB_' + key, JSON.stringify(body.snapshot));
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName('薄弱词总表') || ss.insertSheet('薄弱词总表');
-  sh.clearContents();
-  var rows = [['单词', '章节', '薄弱分级', '累计错次', '模糊次数', '当前连对', '主动产出认证', '易度Ease', '下次复习', '最近状态']];
-  var items = (body.snapshot &amp;&amp; body.snapshot.weakbook &amp;&amp; body.snapshot.weakbook.items) || {};
-  Object.keys(items).forEach(function(id) {
-    var it = items[id]; if (!it || it.removed) return;
-    var tier = it.graduated ? '已攻克' : (it.lapses &gt;= 2 ? '顽固词(Leech)' : '易错/模糊');
-    rows.push([it.w, it.ch.toUpperCase(), tier, it.lapses||0, it.hesitations||0, it.streak||0, (it.activePass||0)&gt;0?'已认证':'待考', it.ease||2.3, it.due||'', it.last||'']);
-  });
-  sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, rows: rows.length - 1 }))
-    .setMimeType(ContentService.MimeType.JSON);
-}</pre>
+      </div>
+
+      <div class="card cloud-card">
+        <h3>本机备份与恢复</h3>
+        <p>全站备份含薄弱词、章节进度和阅读成绩。同步码可重复使用，和 JSON 一样含学习数据，请妥善保管。导入前建议先下载当前版本。</p>
+        <div class="row">
+          <button type="button" class="btn" id="dlSnapBtn">下载全站 JSON</button>
+          <button type="button" class="btn ghost" id="dlMigrationBtn" hidden>下载升级前的副本</button>
+          <button type="button" class="btn ghost" id="upSnapBtn">导入并合并 JSON</button>
+          <input type="file" id="upSnapFile" accept=".json,application/json" hidden>
+        </div>
+        <textarea id="syncCodeBox" class="sync-area" aria-label="学习进度同步码" placeholder="在这里生成或粘贴 WBZ1、WBU1 同步码" spellcheck="false"></textarea>
+        <div class="row">
+          <button type="button" class="btn ghost small" id="genCodeBtn">生成并复制同步码</button>
+          <button type="button" class="btn ghost small" id="applyCodeBtn">合并同步码</button>
+        </div>
+        <div class="meta sync-note" id="codeMsg" role="status"></div>
+      </div>
+
+      <div class="card cloud-card">
+        <h3>连接 Google 表格</h3>
+        <p>可选另一种云端存储。每个分组生成独立的错词表和隐藏数据页。脚本密钥可以访问该脚本下的所有分组，请只给自己的设备使用。</p>
+        <details id="gasDetails">
+          <summary class="linkbtn">查看安装与升级步骤</summary>
+          <ol>
+            <li>先导出全站备份。在自己的 Google 表格中打开「扩展程序 → Apps Script」。升级时请使用原脚本项目。</li>
+            <li>复制下方脚本，保存后在编辑器运行一次 <code>setup</code> 并授权。到「项目设置 → 脚本属性」复制 <code>WB2_ACCESS_KEY</code>。</li>
+            <li>部署为 Web 应用，选择由本人执行，允许任何人访问。升级时编辑现有部署并选择新版本，停用其他旧部署。将正式的 <code>/exec</code> 地址填到下方。</li>
+          </ol>
+          <div class="row">
+            <a href="./Weakbook.gs" download class="btn ghost small">下载脚本</a>
+            <button type="button" class="btn ghost small" id="copyGasBtn" disabled>复制脚本</button>
+            <span class="meta" id="gasMsg" role="status"></span>
+          </div>
+          <pre class="code-pre" id="gasCode"></pre>
         </details>
+        <div class="sync-fields">
+          <label class="wide">Web 应用地址<input type="url" id="whUrlIn" class="cloud-in" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+          <label>同步分组<input type="text" id="whKeyIn" class="cloud-in" value="default" maxlength="48" autocomplete="off" autocapitalize="off"></label>
+          <label>脚本访问密钥<input type="password" id="whSecretIn" class="cloud-in" placeholder="WB2_ACCESS_KEY 的值" autocomplete="off"></label>
+        </div>
+        <button type="button" class="btn ghost" id="whSyncBtn">连接并合并表格</button>
+        <div class="meta sync-note" id="whMsg" role="status"></div>
       </div>
 
       <div class="card cloud-card">
@@ -573,7 +611,7 @@ function doPost(e) {
         <div class="prin-grid">
           <div class="prin-item">
             <b>1. 顽固词三阶脱帽门禁（Leech Active Gate）</b>
-            <p>传统背词软件错 4 次后蒙对 1 次选择题就判“已掌握”。本中心将错 ≥2 次词列为顽固词，强制要求<strong>跨轮次连对 3 次 + 至少 1 次拼写或语境填空主动提取</strong>，彻底消灭熟悉度幻觉。</p>
+            <p>累计答错两次的词需跨轮次连对三次，其他薄弱词需连对两次。两类都需要一次手动拼写或语境手填正确，四选一仅计入连对。</p>
           </div>
           <div class="prin-item">
             <b>2. 合意困难与阶梯提取（Desirable Difficulty）</b>
@@ -594,7 +632,7 @@ function doPost(e) {
 
   <footer>
     <span>tabi-shiori / ielts-reading · 薄弱词与顽固错词云端攻坚中心</span>
-    <span id="ftCov">已打通 Ch.3–Ch.14A 全部 20 期（1,605 核心词）及后续全部新章节</span>
+    <span id="ftCov">Ch.3–Ch.14A · 20 期 · 1,605 个核心词</span>
   </footer>
 </div>
 
@@ -603,8 +641,8 @@ function doPost(e) {
 </div>
 <div id="toast"></div>
 
-<script src="./catalog.js"></script>
-<script src="../shared/weakbook.js"></script>
+<script src="./catalog.js?v=20"></script>
+<script src="../shared/weakbook.js?v=2"></script>
 <script>
 (function(){
   'use strict';
@@ -784,8 +822,7 @@ function doPost(e) {
     const shape = parts.length > 1
       ? parts.length + ' 个词（' + parts.map(p => p.length).join('+') + ' 字母）'
       : w.length + ' 个字母';
-    const alt = (m.alts && m.alts.length) ? ' · 写 ' + m.alts.join('/') + ' 亦可' : '';
-    return '首字母 ' + w[0] + (w.length >= 6 ? '…' + w[w.length - 1] : '') + ' · ' + shape + alt;
+    return '首字母 ' + w[0] + (w.length >= 6 ? '…' + w[w.length - 1] : '') + ' · ' + shape;
   }
 
   function formatCtxSent(sent) {
@@ -827,19 +864,7 @@ function doPost(e) {
     $('#stDue').textContent = st.dueNow;
     $('#stGrad').textContent = st.graduated;
 
-    const cfg = WB.loadCloudConfig();
-    const cBtn = $('#cloudTopBtn');
-    if (cfg.provider === 'gist' && cfg.gistId) {
-      cBtn.textContent = '☁️ 私有云已连接';
-      cBtn.classList.add('cloud-on');
-    } else if (cfg.provider === 'webhook' && cfg.webhookUrl) {
-      cBtn.textContent = '☁️ 云表格已连接';
-      cBtn.classList.add('cloud-on');
-    } else {
-      cBtn.textContent = '☁️ 云同步 / 跨设备备份';
-      cBtn.classList.remove('cloud-on');
-    }
-
+    updateSyncStatus();
     populateArenaScopes(store, st);
     populateLedgerChapters(st);
   }
@@ -895,7 +920,10 @@ function doPost(e) {
     const b = e.target.closest('button');
     if (b) switchTab(b.dataset.t);
   });
-  $('#cloudTopBtn').onclick = () => switchTab('cloud');
+  $('#cloudTopBtn').onclick = () => {
+    switchTab('cloud');
+    $('#tabs').scrollIntoView({ block: 'start' });
+  };
 
   document.querySelectorAll('[data-jump-tier]').forEach(btn => {
     btn.onclick = () => {
@@ -930,7 +958,7 @@ function doPost(e) {
       '<button type="button" class="btn small ghost" data-say-id="' + esc(id) + '" data-say-kind="word" data-rate="0.75">🐢 慢读</button></div>' +
       '<div class="row" style="margin-top:6px;gap:6px"><span class="ch-chip">' + esc(ch.tag + ' ' + ch.title) + (m.page ? ' · p.' + String(m.page).padStart(3, '0') : '') + '</span>' +
       tierHTML +
-      (it && !it.removed && !it.graduated ? '<span class="meta">连对 ' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ' · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '待拼写/填空认证') + '</span>' : '') +
+      (it && !it.removed && !it.graduated ? '<span class="meta">连对 ' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ' · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '待拼写/手填认证') + '</span>' : '') +
       '<a class="linkbtn" href="' + esc(chapterJumpUrl(m)) + '"' + (ch.isLocal ? '' : ' target="_blank" rel="noopener"') + ' style="margin-left:auto">↗ 回原章定位</a></div>' +
       '<div class="sense-list">' + senses.map(([p, z]) => '<div class="sense-row">' + (p ? '<span class="pos">' + esc(p) + '</span>' : '') + '<span>' + esc(z) + '</span></div>').join('') + '</div>';
 
@@ -1005,7 +1033,6 @@ function doPost(e) {
 
   // ---------- TAB 1: SMART 3-STAGE ARENA ----------
   let arena = null;
-  let roundCounter = 1;
 
   function getPoolItems(scope) {
     const store = WB.scanOriginChapters();
@@ -1054,7 +1081,7 @@ function doPost(e) {
   function buildQuestionForItem(it, mode) {
     const m = getMeta(it.id, it);
     const reqS = WB.requiredStreak(it);
-    let qType = mode;
+    let qType = mode === 'typedCloze' ? 'cloze' : mode;
 
     if (mode === 'smart') {
       const domErr = WB.dominantErrorType(it);
@@ -1090,7 +1117,8 @@ function doPost(e) {
       const opts = shuffle([m.w].concat(dWords.slice(0, 3)));
       return {
         id: m.id, it, m, qType: 'cloze', modality: 'cloze', cloze: c, opts,
-        stageLabel: 'Stage 2 · 学术语境填空迁移（计入主动产出认证）', stageClass: 's2'
+        typed: mode === 'typedCloze',
+        stageLabel: mode === 'typedCloze' ? '语境手填 · 计入主动产出认证' : 'Stage 2 · 学术语境四选一（识别练习）', stageClass: 's2'
       };
     }
 
@@ -1122,8 +1150,8 @@ function doPost(e) {
   function startArena(customScreenerMetas) {
     const mode = $('#arMode').value;
     const limVal = $('#arLimit').value;
-    const lim = limVal === 'all' ? 999 : (+limVal || 12);
-    const roundId = 'AR_' + Date.now() + '_' + (roundCounter++);
+    const lim = limVal === 'all' ? Infinity : (+limVal || 12);
+    const roundId = WB.newId();
 
     let qs = [];
     if (customScreenerMetas) {
@@ -1143,7 +1171,7 @@ function doPost(e) {
       // Interleave top candidates
       const topSlice = shuffle(items.slice(0, Math.min(items.length, Math.max(lim + 4, lim))));
       const picked = topSlice.slice(0, lim);
-      qs = picked.map(it => buildQuestionForItem(it, mode));
+      qs = picked.map(it => ({ pending: it, mode }));
     }
 
     arena = { roundId, qs, i: 0, right: 0, graduatedIds: [], missedIds: [], ans: null, isScreener: !!customScreenerMetas };
@@ -1166,12 +1194,12 @@ function doPost(e) {
     if (!arena || !arena.qs.length) {
       const hasAny = st.totalTracked > 0;
       el.innerHTML = '<div class="empty-box">' +
-        '<h3>' + (st.activeTotal === 0 && hasAny ? '🎉 当前待攻坚队列已全部清零！' : '✨ 薄弱词云端监控已就绪') + '</h3>' +
+        '<h3>' + (st.activeTotal === 0 && hasAny ? '🎉 当前待攻坚队列已全部清零！' : '开始收集薄弱词') + '</h3>' +
         '<p>' + (st.activeTotal === 0 && hasAny
           ? '你目前已累计攻克 <b>' + st.graduated + '</b> 个历史易错词。可切换上方范围抽检「🟢 已攻克错词档案」，或回各章节继续推进新精读。'
-          : '当你在任意章节（Ch.5C–Ch.22）的随堂抽检、词义大测验、专项自测或闪卡中<b>答错或标为模糊</b>时，系统会自动记录错次与错因并在此处生成三阶攻坚队列。<br>现在也可以直接来一轮<b>跨章盲抽 15 词摸底</b>，快速揪出潜在生词：') + '</p>' +
+          : '在 Ch.12A–14A 答错或标为模糊的词会自动加入队列。Ch.3–11 按本机最近状态导入。也可以先做一轮<b>跨章盲抽 15 词摸底</b>。') + '</p>' +
         '<div class="row" style="justify-content:center;gap:10px">' +
-          '<button type="button" class="btn red" id="scrModernBtn">⚡ 盲抽本站 Ch.12A–13B（15 词摸底）</button>' +
+          '<button type="button" class="btn red" id="scrModernBtn">⚡ 盲抽本站 Ch.12A–14A（15 词摸底）</button>' +
           '<button type="button" class="btn ghost" id="scrAllBtn">🌐 盲抽全站已上线全部词库（15 词摸底）</button>' +
           '<button type="button" class="btn ghost" id="goCatBtn">➕ 手动挑词入库</button>' +
         '</div></div>';
@@ -1208,9 +1236,13 @@ function doPost(e) {
       return;
     }
 
+    const next = arena.qs[arena.i];
+    if (next.pending) {
+      arena.qs[arena.i] = buildQuestionForItem(store.items[next.pending.id] || next.pending, next.mode);
+    }
     const q = arena.qs[arena.i];
     const m = q.m;
-    const liveIt = WB.loadStore().items[q.id] || q.it;
+    const liveIt = store.items[q.id] || q.it;
     const ch = CH_META[m.ch] || { tag: m.ch.toUpperCase() };
     const tier = liveIt && !liveIt.removed && (liveIt.lapses || liveIt.hesitations || liveIt.pinned) ? WB.getTier(liveIt) : 'none';
     const answered = !!arena.ans;
@@ -1228,20 +1260,24 @@ function doPost(e) {
       '<div class="meta">第 <b>' + (arena.i + 1) + '</b> / ' + arena.qs.length + ' 题 · 已对 ' + arena.right + '</div></div>' +
       '<div class="row" style="margin-bottom:8px">' + badgeHTML + '</div>';
 
+    const answerBox =
+        '<div class="spell-box"><input type="text" id="arSpellIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="输入英文答案，按回车提交"' +
+        (answered ? ' disabled value="' + esc(arena.ans.val) + '" class="' + (arena.ans.ok ? 'right' : 'wrong') + '"' : '') + '>' +
+        '<button type="button" class="btn" id="arSpellBtn"' + (answered ? ' disabled' : '') + '>核对</button></div>';
+
     // Render prompt by question type
     if (q.qType === 'spell') {
       h += '<div class="qprompt zhp">' + (m.pos ? '<span class="pos">' + esc(m.pos) + '</span>' : '') + esc(ccZh(m)) +
         ' <button type="button" class="btn small ghost" data-say-id="' + esc(q.id) + '" data-say-kind="word" title="听英音辅助拼写">🔊 听音提示</button>' +
         '<div class="meta" style="margin-top:5px;font-weight:500">' + esc(spellHint(m)) + '</div></div>' +
-        '<div class="spell-box"><input type="text" id="arSpellIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="输入英文单词，按回车提交"' +
-        (answered ? ' disabled value="' + esc(arena.ans.val) + '" class="' + (arena.ans.ok ? 'right' : 'wrong') + '"' : '') + '>' +
-        '<button type="button" class="btn" id="arSpellBtn"' + (answered ? ' disabled' : '') + '>核对</button></div>';
+        answerBox;
     } else if (q.qType === 'cloze') {
       const parts = esc(q.cloze.s).split('___');
       const fillTxt = answered ? esc(q.cloze.form || m.w) : '?';
-      h += '<div class="meta">结合学术句子语境，选出填入空白处最准确的词：</div>' +
-        '<div class="qprompt clozep">' + parts.join('<span class="blank">' + fillTxt + '</span>') + '</div>' +
-        '<div class="choices">' + q.opts.map(o => {
+      h += '<div class="meta">' + (q.typed ? '按语境输入完整词形，注意时态和单复数。' : '选出填入空白处最准确的词。') + '</div>' +
+        '<div class="qprompt clozep">' + parts.join('<span class="blank">' + fillTxt + '</span>') + '</div>';
+      if (q.typed) h += answerBox;
+      else h += '<div class="choices">' + q.opts.map(o => {
           let cls = 'choice en';
           if (answered) {
             if (o.toLowerCase() === m.w.toLowerCase()) cls += ' right';
@@ -1297,8 +1333,8 @@ function doPost(e) {
         const remS = Math.max(0, reqS - (afterIt.streak || 0));
         const needAct = (afterIt.activePass || 0) === 0;
         progNote = '当前连对 ' + (afterIt.streak || 0) + '/' + reqS +
-          (remS > 0 ? '（还需跨轮连对 ' + remS + ' 次' + (needAct ? '，且含 1 次拼写/填空' : '') + '）'
-                     : (needAct ? '（连对已满，再通过 1 次「主动拼写或语境填空」即可脱帽毕业！）' : ''));
+          (remS > 0 ? '（还需跨轮连对 ' + remS + ' 次' + (needAct ? '，且含 1 次拼写/手填' : '') + '）'
+                     : (needAct ? '（连对已满，再通过 1 次「主动拼写或语境手填」即可脱帽毕业！）' : ''));
       }
 
       h += '<div class="remedy' + (a.justGraduated ? ' grad-win' : '') + '">' +
@@ -1323,12 +1359,14 @@ function doPost(e) {
     el.innerHTML = h;
 
     if (!answered) {
-      if (q.qType === 'spell') {
+      if (q.qType === 'spell' || q.typed) {
         const inp = $('#arSpellIn');
-        inp.focus();
+        if (!$('#t-arena').classList.contains('hidden')) inp.focus();
         const submitSpell = () => {
           if (!inp.value.trim()) { inp.focus(); return; }
-          handleArenaAnswer(inp.value, matchSpell(inp.value, m));
+          const target = q.typed && q.cloze.form && q.cloze.form.toLowerCase() !== m.w.toLowerCase()
+            ? { w: q.cloze.form } : m;
+          handleArenaAnswer(inp.value, matchSpell(inp.value, target));
         };
         $('#arSpellBtn').onclick = submitSpell;
         inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitSpell(); } });
@@ -1357,15 +1395,15 @@ function doPost(e) {
     const q = arena.qs[arena.i];
     let justGraduated = false;
     if (ok) {
+      const res = WB.record(q.m.ch, q.m.w, 'ok', q.modality, { roundId: arena.roundId, syncChapter: true, typed: q.typed });
       arena.right++;
-      const res = WB.record(q.m.ch, q.m.w, 'ok', q.modality, { roundId: arena.roundId, syncChapter: true });
       if (res && res.justGraduated) {
         justGraduated = true;
         arena.graduatedIds.push(q.id);
       }
     } else {
+      WB.record(q.m.ch, q.m.w, 'no', q.modality, { roundId: arena.roundId, syncChapter: true, typed: q.typed });
       arena.missedIds.push(q.id);
-      WB.record(q.m.ch, q.m.w, 'no', q.modality, { roundId: arena.roundId, syncChapter: true });
     }
     arena.ans = { val, ok, justGraduated };
     refreshDashboard();
@@ -1421,7 +1459,7 @@ function doPost(e) {
       $('#fcFlipBtn').onclick = () => { fcFlipped = true; renderFlash(); speakById(m.id, 'word'); };
     } else {
       el.innerHTML = fullCardHTML(m.id, false) +
-        (isLeech ? '<div class="meta" style="margin-top:10px;color:var(--brass)">💡 顽固词提示：闪卡自评「会」可推进复习间隔；最终脱帽毕业仍需在「🎯 智能三阶攻坚」通过 1 次拼写或填空主动提取。</div>' : '') +
+        (isLeech ? '<div class="meta" style="margin-top:10px;color:var(--brass)">💡 顽固词提示：闪卡自评「会」可推进复习间隔；最终脱帽毕业仍需在「🎯 智能三阶攻坚」通过 1 次拼写或手填主动提取。</div>' : '') +
         '<div class="marks" id="fcMarks">' +
           '<button type="button" class="m-ok" data-fc-m="ok">会 · 记得准<small>快捷键 1</small></button>' +
           '<button type="button" class="m-mid" data-fc-m="mid">模糊 · 犹豫了<small>快捷键 2</small></button>' +
@@ -1430,7 +1468,7 @@ function doPost(e) {
       $('#fcMarks').querySelectorAll('[data-fc-m]').forEach(b => {
         b.onclick = () => {
           const r = b.dataset.fcM;
-          WB.record(m.ch, m.w, r, 'card', { roundId: 'FC_' + fcDone + '_' + Date.now(), syncChapter: true });
+          WB.record(m.ch, m.w, r, 'card', { roundId: WB.newId(), syncChapter: true });
           const cur = fcDeck.shift();
           if (r === 'no') fcDeck.push(cur);
           else fcDone++;
@@ -1582,7 +1620,7 @@ function doPost(e) {
           '<div style="font-size:.87rem;margin-top:5px"><span class="pos">' + esc(m.pos) + '</span>' + esc(m.zh) + '</div>' +
           (m.confuse ? '<div class="confuse-box" style="margin-top:6px;padding:5px 9px;font-size:.79rem"><b>⚠️ 易混：</b>' + esc(m.confuse) + '</div>' : '') +
           '<div class="row" style="margin-top:7px;gap:6px">' +
-            (!it.graduated ? '<span class="meta">连对 ' + streakDotsHTML(it) + ' (' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ') · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '缺拼写/填空') + '</span>' : '') +
+            (!it.graduated ? '<span class="meta">连对 ' + streakDotsHTML(it) + ' (' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ') · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '缺拼写/手填') + '</span>' : '') +
             '<span class="meta">易度 ' + (it.ease || 2.3).toFixed(2) + ' · 下次 ' + esc(it.due || '今天') + '</span>' +
             errTags +
           '</div>' +
@@ -1621,189 +1659,183 @@ function doPost(e) {
   });
 
   // ---------- TAB 4: CLOUD SYNC & BACKUP ----------
+  function updateSyncStatus(s = WB.syncStatus()) {
+    const provider = { gist: 'GitHub Gist', webhook: 'Google 表格', none: '本机' }[s.provider];
+    const top = $('#cloudTopBtn');
+    const local = s.provider === 'none';
+    top.textContent = local ? '☁️ 云同步与备份' : '☁️ ' + s.label;
+    $('#autoLabel').textContent = local ? '连接后自动同步' : '自动同步';
+    $('#gistClearBtn').hidden = $('#gistSyncBtn').hidden = local && !s.busy;
+    $('#syncLast').hidden = local && !s.error;
+    top.classList.toggle('cloud-on', s.ready && !s.dirty && !s.error);
+    $('#syncLabel').textContent = (s.provider === 'none' ? '' : provider + ' · ') + s.label;
+    $('#syncLast').textContent = (s.lastPush ? '上次确认上传于 ' + new Date(s.lastPush).toLocaleString('zh-CN') :
+      '本机尚未确认上传。') + (s.error ? '　' + s.error : '');
+    $('#gistSyncBtn').disabled = !s.ready || s.busy;
+    $('#gistCreateBtn').disabled = $('#whSyncBtn').disabled = s.busy;
+    $('#pairLinkBtn').disabled = !s.ready;
+    $('#gistClearBtn').disabled = s.provider === 'none' && !s.busy;
+    $('#dlMigrationBtn').hidden = !WB.getMigrationBackup();
+  }
   function renderCloudPanel() {
     const cfg = WB.loadCloudConfig();
-    $('#gistTokenIn').value = cfg.gistToken || '';
-    $('#gistIdIn').value = cfg.gistId || '';
-    $('#whUrlIn').value = cfg.webhookUrl || '';
-    $('#whKeyIn').value = cfg.syncKey || 'default';
-    $('#autoSyncChk').checked = cfg.autoSync !== false;
-
-    const st = WB.getStats();
-    const lastStr = st.lastCloudSyncAt ? new Date(st.lastCloudSyncAt).toLocaleString('zh-CN') : '尚未执行云端同步';
-    if (cfg.provider === 'gist' && cfg.gistId) {
-      $('#gistMsg').innerHTML = '<span class="ok">✓ 已绑定私有 Gist（ID: ' + esc(cfg.gistId) + '）</span> · 上次同步：' + esc(lastStr);
-    } else {
-      $('#gistMsg').textContent = '当前状态：未绑定 GitHub Gist（本地浏览器已实时自动保存）';
-    }
-    if (cfg.provider === 'webhook' && cfg.webhookUrl) {
-      $('#whMsg').innerHTML = '<span class="ok">✓ 已连接 Google 表格同步通道</span> · 上次同步：' + esc(lastStr);
-    }
+    $('#gistIdIn').value = cfg.gistId;
+    $('#whUrlIn').value = cfg.webhookUrl;
+    $('#whKeyIn').value = cfg.syncKey;
+    $('#autoSyncChk').checked = cfg.autoSync;
+    updateSyncStatus();
   }
+  function refreshAfterMerge() {
+    refreshDashboard();
+    // A background transfer must not replace a prompt, typed answer or score.
+    if (!arena || !arena.qs.length) startArena();
+    if (!$('#t-ledger').classList.contains('hidden')) renderLedger();
+  }
+  window.addEventListener('wb:synced', refreshAfterMerge);
+  window.addEventListener('wb:status', e => updateSyncStatus(e.detail));
 
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch (_) { return false; }
+  }
+  async function connect(action, output) {
+    $('#syncMsg').textContent = $('#gistMsg').textContent = $('#whMsg').textContent = '';
+    output.textContent = '正在核对云端记录…';
+    try {
+      const res = await action();
+      renderCloudPanel();
+      output.textContent = res.uploaded ? '云端已确认本次上传。' : '已拉取云端记录。';
+    } catch (err) { output.textContent = err.message; }
+  }
+  $('#autoSyncChk').onchange = e => {
+    const cfg = WB.loadCloudConfig();
+    WB.saveCloudConfig({ ...cfg, autoSync: e.target.checked });
+    $('#syncMsg').textContent = $('#gistMsg').textContent = $('#whMsg').textContent = '';
+  };
+  $('#gistCreateBtn').onclick = () => {
+    const gistToken = $('#gistTokenIn').value.trim();
+    const gistId = $('#gistIdIn').value.trim();
+    const autoSync = $('#autoSyncChk').checked;
+    $('#gistTokenIn').value = '';
+    connect(() => gistId ? WB.connectCloud({ provider: 'gist', gistToken, gistId, autoSync }) :
+      WB.gistCreate(gistToken, () => confirm('未找到已有学习库。新建一个非公开 Gist 并上传本机进度？'), autoSync), $('#gistMsg'));
+  };
+  $('#whSyncBtn').onclick = () => {
+    const webhookUrl = $('#whUrlIn').value.trim();
+    const webhookSecret = $('#whSecretIn').value.trim();
+    const syncKey = $('#whKeyIn').value.trim() || 'default';
+    $('#whSecretIn').value = '';
+    connect(() => WB.connectCloud({ provider: 'webhook', webhookUrl, webhookSecret, syncKey,
+      autoSync: $('#autoSyncChk').checked }), $('#whMsg'));
+  };
+  $('#gistSyncBtn').onclick = () => connect(() => WB.cloudSyncNow('both'), $('#syncMsg'));
+  $('#gistClearBtn').onclick = () => {
+    WB.saveCloudConfig({ provider: 'none', autoSync: false });
+    clearPairing();
+    $('#gistTokenIn').value = $('#whSecretIn').value = '';
+    $('#whMsg').textContent = $('#gistMsg').textContent = '';
+    renderCloudPanel();
+    $('#syncMsg').textContent = '已断开连接，本机进度和远端副本均保留。';
+  };
+
+  let pairTimer;
+  function clearPairing() {
+    clearTimeout(pairTimer);
+    $('#pairUrl').value = $('#pairCodeOut').textContent = '';
+    $('#pairOutput').hidden = true;
+  }
+  $('#pairLinkBtn').onclick = async () => {
+    try {
+      clearPairing();
+      const { url, code, expires } = await WB.generatePairingLink();
+      $('#pairOutput').hidden = false;
+      $('#pairUrl').value = url;
+      $('#pairCodeOut').textContent = code;
+      pairTimer = setTimeout(clearPairing, Math.max(0, expires - Date.now()));
+      $('#pairMsg').textContent = (await copyText(url)) ? '已复制链接。请另行发送配对码。' : '请手动复制下方链接。';
+    } catch (e) { $('#gistMsg').textContent = e.message; }
+  };
+  $('#copyPairCodeBtn').onclick = async () => {
+    $('#pairMsg').textContent = await copyText($('#pairCodeOut').textContent) ? '已复制配对码。' : '请手动复制配对码。';
+  };
+  $('#pairHideBtn').onclick = clearPairing;
+  window.addEventListener('wb:setup', e => {
+    switchTab('cloud');
+    $('#pairReceive').hidden = false;
+    $('#pairReceive').scrollIntoView({ block: 'center' });
+    $('#pairInputs').hidden = !e.detail.available;
+    if (e.detail.legacy) $('#pairInfo').textContent = '已停用含凭据的旧版链接。请撤销旧令牌，再从原设备生成新链接。';
+    else if (!e.detail.available) $('#pairInfo').textContent = '链接不完整，请重新生成。';
+  });
+  $('#pairOpenBtn').onclick = async () => {
+    const code = $('#pairCodeIn').value;
+    $('#pairCodeIn').value = '';
+    try {
+      const cfg = await WB.openPairing(code);
+      $('#pairInputs').hidden = true;
+      $('#gistTokenIn').value = $('#whSecretIn').value = '';
+      if (cfg.provider === 'gist') {
+        $('#gistIdIn').value = cfg.gistId;
+        $('#pairInfo').textContent = '已填入 Gist ID。核对后，请输入本设备的 GitHub 令牌并连接。';
+      } else {
+        $('#whUrlIn').value = cfg.webhookUrl;
+        $('#whKeyIn').value = cfg.syncKey;
+        $('#pairInfo').textContent = '已填入表格设置。请与自己的部署地址核对后，再输入脚本密钥并连接。';
+      }
+    } catch (e) { $('#pairInfo').textContent = e.message; }
+  };
+
+  function downloadJSON(text, title) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = title + '-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  }
+  $('#dlSnapBtn').onclick = () => downloadJSON(JSON.stringify(WB.exportFullSnapshot()), 'ielts-progress');
+  $('#dlMigrationBtn').onclick = () => downloadJSON(WB.getMigrationBackup(), 'ielts-before-v2');
   $('#genCodeBtn').onclick = async () => {
     try {
       const code = await WB.generateSyncCode();
       $('#syncCodeBox').value = code;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(code);
-        toast('同步码已复制到剪贴板！发到另一台设备粘贴即可');
-      }
-      const st = WB.getStats();
-      $('#codeMsg').innerHTML = '<span class="ok">✓ 已生成同步码（长度 ' + code.length + ' 字符，含待攻克词 ' + st.activeTotal + ' 个、已攻克 ' + st.graduated + ' 个及全站各章进度）</span>';
-    } catch (err) {
-      $('#codeMsg').innerHTML = '<span class="no">生成失败：' + esc(err.message) + '</span>';
-    }
+      $('#codeMsg').textContent = await copyText(code) ? '同步码已复制。' : '已生成同步码，请手动复制。';
+    } catch (e) { $('#codeMsg').textContent = e.message; }
   };
-
-  $('#applyCodeBtn').onclick = async () => {
+  async function restore(read) {
     try {
-      const res = await WB.applySyncCode($('#syncCodeBox').value);
-      refreshDashboard();
-      renderArena();
-      $('#codeMsg').innerHTML = '<span class="ok">✓ 合并成功！已无损合并 ' + res.mergedWords + ' 条薄弱词记录与 ' + res.mergedChapters + ' 个章节进度。</span>';
-      toast('跨设备同步码已无损合并！');
-    } catch (err) {
-      $('#codeMsg').innerHTML = '<span class="no">恢复失败：' + esc(err.message) + '</span>';
+      const res = await WB.applySyncCode(await read());
+      $('#codeMsg').textContent = '已合并 ' + res.mergedWords + ' 个词、' + res.mergedChapters + ' 个章节。';
+      refreshAfterMerge();
+    } catch (e) {
+      $('#codeMsg').textContent = e instanceof SyntaxError ? '文件格式有误，请选择有效的 JSON 备份。' : e.message;
     }
-  };
-
-  $('#dlSnapBtn').onclick = () => {
-    const snap = WB.exportFullSnapshot();
-    const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'ielts-zhenjing-full-cloud-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    $('#codeMsg').innerHTML = '<span class="ok">✓ 已下载全站完整云备份文件。</span>';
-  };
-
+  }
+  $('#applyCodeBtn').onclick = () => restore(() => $('#syncCodeBox').value);
+  $('#upSnapBtn').onclick = () => $('#upSnapFile').click();
   $('#upSnapFile').onchange = e => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => {
-      try {
-        const snap = JSON.parse(rd.result);
-        const res = WB.mergeFullSnapshot(snap);
-        refreshDashboard();
-        renderArena();
-        $('#codeMsg').innerHTML = '<span class="ok">✓ 导入合并完成：已融合 ' + res.mergedWords + ' 条薄弱词记录与 ' + res.mergedChapters + ' 个章节进度。</span>';
-        toast('全站备份导入合并成功！');
-      } catch (err) {
-        $('#codeMsg').innerHTML = '<span class="no">导入失败：' + esc(err.message) + '</span>';
-      }
-      e.target.value = '';
-    };
-    rd.readAsText(f);
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) { $('#codeMsg').textContent = '文件超过 8 MiB，请检查备份。'; return; }
+    restore(() => file.text());
   };
-
-  $('#gistCreateBtn').onclick = async () => {
-    const tok = $('#gistTokenIn').value.trim();
-    const manualId = $('#gistIdIn').value.trim();
-    if (manualId && tok) {
-      const cfg = WB.loadCloudConfig();
-      cfg.provider = 'gist'; cfg.gistToken = tok; cfg.gistId = manualId; cfg.autoSync = true;
-      WB.saveCloudConfig(cfg);
-      $('#gistMsg').textContent = '正在连接指定云库并执行双向自动合并...';
-      try {
-        await WB.cloudSyncNow('both');
-        refreshDashboard(); renderArena(); renderCloudPanel();
-        toast('全自动跨设备云同步已开启！');
-      } catch (err) { $('#gistMsg').innerHTML = '<span class="no">' + esc(err.message) + '</span>'; }
-      return;
-    }
-    $('#gistMsg').textContent = '正在查找或创建你的私有云端错词库...';
+  $('#gasDetails').ontoggle = async e => {
+    if (!e.target.open || $('#gasCode').textContent) return;
     try {
-      const res = await WB.gistCreate(tok);
-      $('#gistIdIn').value = res.gistId;
-      refreshDashboard();
-      renderArena();
-      renderCloudPanel();
-      toast(res.reusedExisting ? '已自动找回并连接你现有的云端错词库！' : '全自动云同步已开启！可点右侧复制配对链接发给另一台设备');
-    } catch (err) {
-      $('#gistMsg').innerHTML = '<span class="no">' + esc(err.message) + '</span>';
-    }
+      const res = await fetch('./Weakbook.gs?v=2');
+      if (!res.ok) throw new Error();
+      const source = await res.text();
+      if (!source.includes('function setup()')) throw new Error();
+      $('#gasCode').textContent = source;
+      $('#copyGasBtn').disabled = false;
+      $('#gasMsg').textContent = '';
+    } catch (_) { $('#gasMsg').textContent = '未能预览，请点击下载脚本。'; }
   };
-
-  $('#pairLinkBtn').onclick = async () => {
-    try {
-      const link = WB.generatePairingLink();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(link);
-        toast('一键配对链接已复制！发到另一台手机/电脑点开一次即可永久自动同步');
-      }
-      $('#gistMsg').innerHTML = '<span class="ok">✓ 已复制另一台设备的一键免输配对链接（通过微信文件传输助手/备忘录发给另一台设备点开一次即可，链接内密钥仅在浏览器本地读取，不经过任何第三方服务器）。</span>';
-    } catch (err) {
-      $('#gistMsg').innerHTML = '<span class="no">' + esc(err.message) + '</span>';
-    }
+  $('#copyGasBtn').onclick = async () => {
+    $('#gasMsg').textContent = await copyText($('#gasCode').textContent) ? '脚本已复制。' : '请手动复制脚本。';
   };
-
-  $('#gistSyncBtn').onclick = async () => {
-    const cfg = WB.loadCloudConfig();
-    cfg.provider = 'gist';
-    cfg.gistToken = $('#gistTokenIn').value.trim();
-    cfg.gistId = $('#gistIdIn').value.trim();
-    cfg.autoSync = $('#autoSyncChk').checked;
-    WB.saveCloudConfig(cfg);
-    $('#gistMsg').textContent = '正在执行云端双向无损合并同步...';
-    try {
-      await WB.cloudSyncNow('both');
-      refreshDashboard();
-      renderArena();
-      renderCloudPanel();
-      toast('云端双向同步完成！');
-    } catch (err) {
-      $('#gistMsg').innerHTML = '<span class="no">' + esc(err.message) + '</span>';
-    }
-  };
-
-  $('#gistClearBtn').onclick = () => {
-    WB.saveCloudConfig({ provider: 'none', autoSync: true, gistToken: '', gistId: '', webhookUrl: '', syncKey: 'default' });
-    refreshDashboard();
-    renderCloudPanel();
-    toast('已断开本地云绑定（本地学习记录完整保留）');
-  };
-
-  $('#autoSyncChk').onchange = () => {
-    const cfg = WB.loadCloudConfig();
-    cfg.autoSync = $('#autoSyncChk').checked;
-    WB.saveCloudConfig(cfg);
-  };
-
-  $('#whSyncBtn').onclick = async () => {
-    const cfg = WB.loadCloudConfig();
-    cfg.provider = 'webhook';
-    cfg.webhookUrl = $('#whUrlIn').value.trim();
-    cfg.syncKey = $('#whKeyIn').value.trim() || 'default';
-    cfg.autoSync = $('#autoSyncChk').checked;
-    WB.saveCloudConfig(cfg);
-    $('#whMsg').textContent = '正在连接 Google Sheets 云端脚本并同步...';
-    try {
-      await WB.cloudSyncNow('both');
-      refreshDashboard();
-      renderArena();
-      renderCloudPanel();
-      toast('Google Sheets 云端同步成功！');
-    } catch (err) {
-      $('#whMsg').innerHTML = '<span class="no">' + esc(err.message) + '</span>';
-    }
-  };
-
-  window.addEventListener('wb:paired', () => {
-    refreshDashboard();
-    startArena();
-    if (!$('#t-cloud').classList.contains('hidden')) renderCloudPanel();
-    toast('🎉 本设备已完成云同步配对！今后换设备做题将全程自动同步');
-  });
-
-  window.addEventListener('wb:synced', () => {
-    refreshDashboard();
-    if (!arena || !arena.ans) renderArena();
-    if (!$('#t-ledger').classList.contains('hidden')) renderLedger();
-    if (!$('#t-cloud').classList.contains('hidden')) renderCloudPanel();
-  });
 
   // ---------- Boot ----------
   refreshDashboard();

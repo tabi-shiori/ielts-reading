@@ -277,13 +277,13 @@ footer{
     <div>
       <div class="wb-kick"><span class="wbadge">CLOUD CLINIC</span><span>跨章节记忆引擎 · LEECH 三阶主动提取 · 支持跨设备云同步</span></div>
       <h3>🎯 薄弱词与顽固错词云端攻坚中心</h3>
-      <p>自动捕获你在各章初学与复习中的<strong>答错词与模糊词</strong>：错 ≥2 次列为 🔴 高频顽固词，需跨轮次<strong>连对 3 次 + 至少通过 1 次拼写或语境填空主动提取</strong>才算真正攻克；支持一键跨设备同步码与私有云自动备份。</p>
+      <p>汇总 <strong>Ch.3–14A</strong> 的答错词与模糊词。Ch.12A 起逐题记录，早期章节按本机保存的最近状态导入。错 2 次进入顽固词队列，跨轮次连对 3 次且至少一次手动拼写或填空正确即可攻克。</p>
       <div class="wb-metrics">
         <span>🔴 高频顽固词 <b class="red" id="hubLeech">0</b></span>
         <span>🟠 易错/模糊 <b class="amb" id="hubFragile">0</b></span>
         <span>📅 今日待温故 <b class="amb" id="hubDue">0</b></span>
         <span>🟢 已攻克档案 <b class="grn" id="hubGrad">0</b></span>
-        <span id="hubCloudTag">☁️ 同设备实时汇总 · 支持跨端同步</span>
+        <span id="hubCloudTag">☁️ 仅本机保存</span>
       </div>
     </div>
     <div>
@@ -309,11 +309,11 @@ footer{
 
   <footer>
     <span>tabi-shiori / ielts-reading · 统一总入口</span>
-    <span>支持跨章节薄弱词自动汇总、私有云同步与全站 JSON 备份</span>
+    <span>支持跨章节薄弱词自动汇总、可选云同步与全站 JSON 备份</span>
   </footer>
 </div>
 
-<script src="./shared/weakbook.js"></script>
+<script src="./shared/weakbook.js?v=2"></script>
 <script>
 const ITEMS = [
   // Current Series on this Hub
@@ -365,14 +365,10 @@ function refreshHubWeakbook() {
   document.getElementById('hubFragile').textContent = wbStats.fragile;
   document.getElementById('hubDue').textContent = wbStats.dueNow;
   document.getElementById('hubGrad').textContent = wbStats.graduated;
-  const cfg = window.IELTSWeakbook.loadCloudConfig();
-  if (cfg.provider === 'gist' && cfg.gistId) {
-    document.getElementById('hubCloudTag').textContent = '☁️ 多设备全自动云同步已开启';
-  } else if (cfg.provider === 'webhook' && cfg.webhookUrl) {
-    document.getElementById('hubCloudTag').textContent = '☁️ Google 云表格自动同步已开启';
-  }
+  document.getElementById('hubCloudTag').textContent = '☁️ ' + window.IELTSWeakbook.syncStatus().label;
 }
 refreshHubWeakbook();
+window.addEventListener('wb:status', e => { document.getElementById('hubCloudTag').textContent = '☁️ ' + e.detail.label; });
 window.addEventListener('wb:synced', () => { refreshHubWeakbook(); render(curFilter); });
 
 function render(filter){

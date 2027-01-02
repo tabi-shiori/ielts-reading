@@ -1,51 +1,50 @@
 #!/usr/bin/env python3
 """
 Compile unified word/synonym/cloze/context/audio catalog for /review/index.html
-across all live SRS chapters (Ch.5C-Ch.11 legacy repos + Ch.12A-Ch.22 local chapters).
+across all live SRS chapters (Ch.3-Ch.11 legacy repos + Ch.12A-Ch.22 local chapters).
 
 Idempotent & future-proof:
 - Automatically discovers any new ch<NN><a|b|c>/index.html in ielts-reading.
-- Preserves legacy external chapters (ch5c..ch11) from existing review/catalog.js
+- Preserves legacy external chapters (ch3..ch11) from existing review/catalog.js
   even when external repositories are not mounted on disk.
 """
 import glob
 import json
 import os
 import re
+from collections import Counter
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABI_ROOT = os.path.dirname(REPO_ROOT)
 OUT_PATH = os.path.join(REPO_ROOT, 'review', 'catalog.js')
-
-SCRATCH_DIR = '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/153a555f-88fa-46c8-8d23-ea23c27d9855/scratch'
 
 EXTERNAL_CHAPTERS = [
     {
         'id': 'ch3', 'order': 30, 'tag': 'Ch.3', 'title': '动物保护（后半）', 'pages': 'p.040–043',
         'url': 'https://tabi-shiori.github.io/ielts-ch3/',
         'audioBase': '', 'lazyAudioPage': 'https://tabi-shiori.github.io/ielts-ch3/',
-        'disk': os.path.join(SCRATCH_DIR, 'ielts-ch3_index.html'),
+        'disk': os.path.join(TABI_ROOT, 'ielts-ch3', 'index.html'),
         'isLocal': False,
     },
     {
         'id': 'ch4', 'order': 40, 'tag': 'Ch.4', 'title': '太空探索', 'pages': 'p.046–051',
         'url': 'https://tabi-shiori.github.io/ielts-ch4/',
         'audioBase': '', 'lazyAudioPage': 'https://tabi-shiori.github.io/ielts-ch4/',
-        'disk': os.path.join(SCRATCH_DIR, 'ielts-ch4_index.html'),
+        'disk': os.path.join(TABI_ROOT, 'ielts-ch4', 'index.html'),
         'isLocal': False,
     },
     {
         'id': 'ch5a', 'order': 51, 'tag': 'Ch.5A', 'title': '学校教育（上）', 'pages': 'p.054–059',
         'url': 'https://tabi-shiori.github.io/ielts-ch5/',
         'audioBase': '', 'lazyAudioPage': 'https://tabi-shiori.github.io/ielts-ch5/',
-        'disk': os.path.join(SCRATCH_DIR, 'ielts-ch5_index.html'),
+        'disk': os.path.join(TABI_ROOT, 'ielts-ch5', 'index.html'),
         'isLocal': False,
     },
     {
         'id': 'ch5b', 'order': 52, 'tag': 'Ch.5B', 'title': '学校教育（下）', 'pages': 'p.060–065',
         'url': 'https://tabi-shiori.github.io/ielts-ch5b/',
         'audioBase': '', 'lazyAudioPage': 'https://tabi-shiori.github.io/ielts-ch5b/',
-        'disk': os.path.join(SCRATCH_DIR, 'ielts-ch5b_index.html'),
+        'disk': os.path.join(TABI_ROOT, 'ielts-ch5b', 'index.html'),
         'isLocal': False,
     },
     {
@@ -199,7 +198,9 @@ def resolve_audio_url(audio_map: dict, text_key: str, audio_base: str) -> str:
 def parse_chapter_html(spec: dict) -> tuple[dict, list]:
     txt = open(spec['disk'], encoding='utf-8').read()
     m_key = re.search(r"const\s+KEY\s*=\s*['\"]([^'\"]+)['\"]", txt)
-    ls_key = m_key.group(1) if m_key else f"ielts-{spec['id']}-v1"
+    if not m_key:
+        raise ValueError(f"Missing storage key in {spec['disk']}")
+    ls_key = m_key.group(1)
 
     m_title = re.search(r'<title>([^<]+)</title>', txt)
     page_title = spec.get('title', '')
@@ -327,7 +328,7 @@ def main():
     chapters_out = []
     words_out = []
 
-    # 1. External chapters (Ch.5C-Ch.11)
+    # 1. External chapters (Ch.3-Ch.11)
     for spec in EXTERNAL_CHAPTERS:
         if os.path.exists(spec['disk']):
             ch_meta, c_words = parse_chapter_html(spec)
@@ -336,6 +337,8 @@ def main():
         elif spec['id'] in prev_ch_by_id:
             chapters_out.append(prev_ch_by_id[spec['id']])
             words_out.extend(prev_words_by_ch.get(spec['id'], []))
+        else:
+            raise ValueError(f"Missing {spec['id']}. Restore review/catalog.js or supply {spec['disk']}.")
 
     # 2. Local chapters in ielts-reading (Ch.12A .. Ch.22)
     local_htmls = sorted(glob.glob(os.path.join(REPO_ROOT, 'ch*', 'index.html')))
@@ -363,6 +366,24 @@ def main():
         words_out.extend(c_words)
 
     chapters_out.sort(key=lambda x: x['order'])
+    # Never replace the working catalog with a partial or ambiguous build.
+    ids = {ch['id'] for ch in chapters_out}
+    if len(ids) != len(chapters_out) or len({c['key'] for c in chapters_out}) != len(ids):
+        raise ValueError("Duplicate chapter ID or storage key")
+    missing = set(prev_ch_by_id) - ids
+    if missing:
+        raise ValueError(f"Missing chapters: {sorted(missing)}")
+    counts = Counter(w['ch'] for w in words_out)
+    for ch in chapters_out:
+        if not ch['wordCount'] or ch['wordCount'] != counts[ch['id']]:
+            raise ValueError(f"Incomplete chapter: {ch['id']}")
+        if not re.fullmatch(r'ielts-ch[0-9]+[a-z]?-p[0-9]+-[0-9]+(?:-mine)?-v[0-9]+', ch['key']):
+            raise ValueError(f"Invalid storage key: {ch['key']}")
+    if len({w['id'] for w in words_out}) != len(words_out):
+        raise ValueError("Duplicate word IDs")
+    for w in words_out:
+        if w['ch'] not in ids or w['id'] != w['ch'] + '::' + w['w'] or not w.get('zh'):
+            raise ValueError(f"Invalid word: {w.get('id')}")
     payload = {
         'generatedAt': '2027-01-01',
         'totalChapters': len(chapters_out),
@@ -373,10 +394,11 @@ def main():
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
     js = '/* Auto-generated by scripts/rebuild_review_catalog.py */\nwindow.WB_CATALOG = ' + json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + ';\n'
-    with open(OUT_PATH, 'w', encoding='utf-8') as f:
+    with open(OUT_PATH + '.tmp', 'w', encoding='utf-8') as f:
         f.write(js)
+    os.replace(OUT_PATH + '.tmp', OUT_PATH)
 
-    print(f"Built {OUT_PATH}: {len(chapters_out)} chapters, {len(words_out)} words, {len(js):,} bytes.")
+    print(f"Built {OUT_PATH}: {len(chapters_out)} chapters, {len(words_out)} words, {len(js.encode('utf-8')):,} bytes.")
 
 
 if __name__ == '__main__':

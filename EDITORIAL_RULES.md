@@ -139,7 +139,7 @@
 10. `[A5/A6]` 全页与总站当期卡片零分数承诺（无 `8.0/8分/C2黄金`）、零伪剑桥头衔（无 `CAMBRIDGE PASSAGE 3`）、零 `FRE/ASL/C1+` 跑分徽章，统一标注 `原创雅思学术阅读训练`。
 11. `[A6]` 新旧 `audio_manifest.json` 差分删旧重刷完成，`DATA.audio` 100% 键对应 `.mp3` 存在（`> 1000` bytes）且 `ffprobe` 校验时长与新文本一致。
 12. `[Syntax]` 提取 HTML 内嵌 `<script>` 通过 `node --check` 零语法错误校验。
-13. `[A7]` 章节页已挂载 `<script src="../shared/weakbook.js"></script>`、顶部栏 `🎯 薄弱词本` 实时徽章、`mark(w, r, mod)` 分题型错因追踪及 `window.jumpToWord` 语境深链，并已运行 `python3 scripts/rebuild_review_catalog.py` 将新章词表编译入 `review/catalog.js`。
+13. `[A7]` 章节页已挂载 `<script src="../shared/weakbook.js?v=2"></script>`、顶部栏 `🎯 薄弱词本` 实时徽章、`mark(w, r, mod)` 分题型错因追踪及 `window.jumpToWord` 语境深链，并已运行 `python3 scripts/rebuild_review_catalog.py` 将新章词表编译入 `review/catalog.js`。
 
 ---
 
@@ -148,6 +148,7 @@
 1. **共享记忆引擎挂载**：
    - 所有章节页必须引入 `../shared/weakbook.js`，顶部 `.top-actions` 保留 `<a href="../review/" class="hub-link wb-link">🎯 薄弱词本 <span class="wb-cnt" data-wb-badge="active" style="display:none">0</span></a>`，并在脚本尾部暴露 `window.jumpToWord = jumpToWord; window.openCard = openCard;` 以支持从攻坚中心一键 `#word=<lemma>` 跳回原章定位脉冲高亮。
 2. **分题型即时失误与主动提取追踪**：
-   - `mark(w, r, mod)` 同步调用 `window.IELTSWeakbook.record(KEY, w, r, mod || 'card')`，按实际练习模块传入 `'meaning' | 'spell' | 'syn' | 'cloze' | 'listen' | 'card'`；专项自测（`renderDrill`）须在每道单题作答完毕时即时记录对错与模态（严禁等到整轮结束才批量写库，以防中途退出丢记录或重复计错）。
+   - 设置好 `DATA` 和 `KEY` 后调用 `book.registerChapter(DATA)`。以 `book.record(KEY, w, r, mod, { syncChapter: true, roundId, schedule: SCHED })` 保存本次答题，再重新加载最新章节状态。按实际练习传入 `meaning`、`spell`、`syn`、`cloze`、`listen` 或 `card`。只有手输语境答案才传 `typed: true`。
+   - 每轮用 `book.newId()` 分配稳定 ID。专项自测逐题写入。整卷用 `book.recordBatch` 一次交卷并锁定，切回正文保留原卷。阅读成绩用 `book.saveReading`，重置或覆盖本章用 `book.resetChapter`。具体用法见 Ch.14A 与[同步说明](./SYNC.md)。
 3. **发布前同步更新全站词表索引**：
    - 每上线或更新一期章节后，必须运行 `python3 scripts/rebuild_review_catalog.py` 重新生成 `review/catalog.js` 并通过 `node --check review/catalog.js`。

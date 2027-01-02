@@ -1,23 +1,15 @@
 /*!
- * IELTS Zhenjing · Global Weak-Word & Leech Memory Engine + Cloud Sync (weakbook.js)
- * Shared across Master Hub (/), Chapter Pages (/chXX/), and Review Center (/review/).
- *
- * Memory Principles Implemented:
- * 1. Full Failure & Hesitation Telemetry (lapses, hesitations, modality-specific errorTypes).
- * 2. Strict Leech Graduation Gate (lapses >= 2 => Leech; requires 3 consecutive spaced/round
- *    retrievals AND >= 1 active production pass via Spelling or Academic Cloze to graduate).
- * 3. FSRS/SM-2 Dynamic Ease Damping (each lapse lowers ease down to 1.30 so chronic weak words
- *    resurface on tighter intervals; successful active graduation restores ease gradually).
- * 4. Same-Origin Zero-Config Auto-Harvest across all Ch.5C-Ch.22 localStorage keys +
- *    CRDT-style Monotonic Cloud Sync (Private GitHub Gist / Google Sheets Apps Script Webhook /
- *    Compressed Cross-Device Sync Code).
+ * IELTS Weakbook v2. Static, same-origin chapter storage with bounded per-word
+ * event histories. See SYNC.md for the wire format and migration rules.
  */
 (function (global) {
   'use strict';
 
-  var WB_KEY = 'ielts-weakbook-v1';
-  var WB_CLOUD_KEY = 'ielts-weakbook-cloud-v1';
-  var WB_DYNMETA_KEY = 'ielts-weakbook-dynmeta-v1';
+  const WB_KEY = 'ielts-weakbook-v2';
+  const OLD_KEY = 'ielts-weakbook-v1';
+  const BACKUP_KEY = 'ielts-weakbook-before-v2';
+  const WB_DYNMETA_KEY = 'ielts-weakbook-dynmeta-v1';
+  const WB_CLOUD_KEY = 'ielts-weakbook-cloud-v1';
 
   var KNOWN_CHAPTERS = [
     { id: 'ch3',   key: 'ielts-ch3-p40-43-mine-v1',    tag: 'Ch.3',   title: '动物保护（后半）', pages: 'p.040–043', extUrl: 'https://tabi-shiori.github.io/ielts-ch3/' },
@@ -42,8 +34,8 @@
     { id: 'ch14a', key: 'ielts-ch14a-p172-176-v1',     tag: 'Ch.14A', title: '交通旅行（上）',   pages: 'p.172–176', localSlug: 'ch14a' }
   ];
 
-  var BY_ID = {};
-  var BY_KEY = {};
+  var BY_ID = Object.create(null);
+  var BY_KEY = Object.create(null);
   KNOWN_CHAPTERS.forEach(function (c, idx) {
     c.order = idx + 1;
     BY_ID[c.id] = c;
@@ -116,39 +108,10 @@
     return { meaning: 0, spell: 0, syn: 0, cloze: 0, listen: 0, card: 0 };
   }
 
-  function emptyStore() {
-    return {
-      version: 1,
-      updatedAt: 0,
-      lastCloudSyncAt: 0,
-      items: {}
-    };
-  }
-
-  function loadStore() {
-    try {
-      var raw = localStorage.getItem(WB_KEY);
-      if (!raw) return emptyStore();
-      var o = JSON.parse(raw);
-      if (!o || typeof o !== 'object' || typeof o.items !== 'object' || !o.items) return emptyStore();
-      return o;
-    } catch (e) {
-      return emptyStore();
-    }
-  }
-
-  function saveStore(store, skipAutoCloud) {
-    store.updatedAt = Date.now();
-    try {
-      localStorage.setItem(WB_KEY, JSON.stringify(store));
-    } catch (e) {}
-    updateBadges(store);
-    if (!skipAutoCloud) scheduleAutoCloudSync();
-  }
 
   function isLeechEntry(it) {
     if (!it || it.removed) return false;
-    return (it.lapses >= 2) || (it.lapses >= 1 && (it.hesitations || 0) >= 2);
+    return it.lapses >= 2;
   }
 
   function requiredStreak(it) {
@@ -199,426 +162,675 @@
     return best || '';
   }
 
-  // Cache dynamic word metadata when running inside a chapter page (future-proofs Ch.14-22!)
-  function captureDynamicWordMeta(ch, word) {
-    if (!global.DATA || !Array.isArray(global.DATA.words)) return;
-    var wObj = null;
-    for (var i = 0; i < global.DATA.words.length; i++) {
-      if (global.DATA.words[i].w === word) { wObj = global.DATA.words[i]; break; }
+
+  // A word has one v1 baseline, a bounded ordered tail, and per-writer
+  // watermarks for folded events. IDs are scoped by word, writer and round.
+  const MODS = ['meaning', 'spell', 'syn', 'cloze', 'listen', 'card'];
+  const ACTIONS = ['ok', 'pin', 'mid', 'no', 'remove'];
+  const MAX_TAIL = 24;
+  const DEVICE_KEY = 'ielts-weakbook-device-v2';
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const dict = o => o && typeof o === 'object' && !Array.isArray(o);
+  const clone = x => JSON.parse(JSON.stringify(x));
+  const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const validTime = n => Number.isSafeInteger(n) && n >= 0 && n < 4102444800000;
+  const safeName = s => typeof s === 'string' && s.length > 0 && s.length <= 120 &&
+    !/[\x00-\x1f<>]/.test(s) && !own(Object.prototype, s);
+  const validDay = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) &&
+    Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
+  function requireValue(test, note) {
+    if (!test) throw new Error(note || '进度数据格式有误，已停止合并。请使用完整的全站备份。');
+  }
+  function newId() {
+    // Not a credential. Web Crypto is used separately for pairing secrets.
+    if (global.crypto && global.crypto.getRandomValues) {
+      return bytesToBase64Url(global.crypto.getRandomValues(new Uint8Array(12)));
     }
-    if (!wObj) return;
-    try {
-      var cache = JSON.parse(localStorage.getItem(WB_DYNMETA_KEY) || '{}');
-      var id = makeId(ch.id, word);
-      var aud = (global.DATA.audio && global.DATA.audio[word]) || '';
-      if (aud && !/^https?:|^data:|^\.\.\//.test(aud)) {
-        aud = '../' + (ch.localSlug || ch.id) + '/' + aud.replace(/^\.\//, '');
+    return Date.now().toString(36) + Math.random().toString(36).slice(2);
+  }
+  function deviceId() {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!validWriter(id)) {
+      id = newId();
+      put(DEVICE_KEY, id);
+    }
+    return id;
+  }
+  function validWriter(s) {
+    return safeName(s) && /^[a-zA-Z0-9_-]{4,64}$/.test(s);
+  }
+  function blankItem(ch, w, time) {
+    return {
+      id: makeId(ch.id, w), ch: ch.id, chKey: ch.key, w,
+      lapses: 0, hesitations: 0, corrects: 0, streak: 0, activePass: 0,
+      ease: 2.30, interval: 0, due: '', last: 'mid', graduated: false,
+      pinned: false, removed: false, errorTypes: defaultErrorTypes(),
+      chapterSeenT: time, createdAt: time, updatedAt: time, rev: 0
+    };
+  }
+  function checkGate(it) {
+    if (it.removed || it.last !== 'ok' || it.streak < requiredStreak(it) || !it.activePass) {
+      it.graduated = false;
+    }
+    return it;
+  }
+  function normalizeOld(raw, ch) {
+    const at = raw.updatedAt || raw.createdAt || 0;
+    requireValue(validTime(at));
+    const it = blankItem(ch, raw.w, at);
+    for (const k of ['updatedAt','createdAt','chapterSeenT','lastOkAt','removedAt']) {
+      if (raw[k] != null) {
+        requireValue(validTime(raw[k]));
+        it[k] = raw[k];
       }
-      var clozeItem = null;
-      if (Array.isArray(global.DATA.cloze)) {
-        for (var j = 0; j < global.DATA.cloze.length; j++) {
-          if (global.DATA.cloze[j].w === word) {
-            var c = global.DATA.cloze[j];
-            var fullAud = (c.full && global.DATA.audio && global.DATA.audio[c.full]) || '';
-            if (fullAud && !/^https?:|^data:|^\.\.\//.test(fullAud)) {
-              fullAud = '../' + (ch.localSlug || ch.id) + '/' + fullAud.replace(/^\.\//, '');
-            }
-            clozeItem = {
-              w: c.w,
-              s: c.s,
-              zh: c.zh || '',
-              full: c.full || '',
-              form: c.form || c.w,
-              opts: Array.isArray(c.opts) ? c.opts.filter(function (o) { return o !== c.w; }).slice(0, 3) : [],
-              audio: fullAud
-            };
-            break;
-          }
-        }
+    }
+    for (const k of ['lapses','hesitations','corrects','streak','activePass','interval','rev']) {
+      if (raw[k] != null) {
+        requireValue(Number.isSafeInteger(raw[k]) && raw[k] >= 0 && raw[k] <= 1e9);
+        it[k] = raw[k];
       }
-      var exAud = (wObj.ex_en && global.DATA.audio && global.DATA.audio[wObj.ex_en]) || '';
-      if (exAud && !/^https?:|^data:|^\.\.\//.test(exAud)) {
-        exAud = '../' + (ch.localSlug || ch.id) + '/' + exAud.replace(/^\.\//, '');
+    }
+    for (const k of ['graduated','removed','pinned']) {
+      if (raw[k] != null) {
+        requireValue(typeof raw[k] === 'boolean');
+        it[k] = raw[k];
       }
-      cache[id] = {
-        id: id,
-        ch: ch.id,
-        chKey: ch.key,
-        chTag: ch.tag,
-        chTitle: ch.title,
-        w: wObj.w,
-        ipa: wObj.ipa || '',
-        pos: wObj.pos || '',
-        zh: wObj.zh || '',
-        book_zh: wObj.book_zh || '',
-        senses: wObj.senses || [[wObj.pos || '', wObj.zh || '']],
-        poly: !!wObj.poly,
-        page: wObj.page || 0,
-        hint: (global.DATA.hints && global.DATA.hints[word]) || '',
-        synonyms: ((global.DATA.synonyms && global.DATA.synonyms[word]) || []).filter(function (s) {
-          return s && s.trim().split(/\s+/).length <= 4;
-        }),
-        confuse: wObj.confuse || '',
-        colloc: wObj.colloc || '',
-        deriv: wObj.deriv || '',
-        note: wObj.note || '',
-        ex_en: wObj.ex_en || '',
-        ex_zh: wObj.ex_zh || '',
-        alts: wObj.alts || [],
-        audio: aud,
-        exAudio: exAud,
-        cloze: clozeItem
-      };
-      localStorage.setItem(WB_DYNMETA_KEY, JSON.stringify(cache));
-    } catch (e) {}
+    }
+    if (raw.last != null) {
+      requireValue(['ok','no','mid'].includes(raw.last));
+      it.last = raw.last;
+    }
+    if (raw.due) { requireValue(validDay(raw.due)); it.due = raw.due; }
+    if (raw.ease != null) {
+      requireValue(Number.isFinite(raw.ease) && raw.ease >= 1.3 && raw.ease <= 2.5);
+      it.ease = raw.ease;
+    }
+    if (raw.lastOkRound && safeName(raw.lastOkRound)) it.lastOkRound = raw.lastOkRound;
+    for (const m of MODS) {
+      const n = raw.errorTypes && raw.errorTypes[m];
+      if (n != null) {
+        requireValue(Number.isSafeInteger(n) && n >= 0 && n <= 1e9);
+        it.errorTypes[m] = n;
+      }
+    }
+    return checkGate(it);
+  }
+  // The v1 counters have no event IDs. Merge that common baseline just once.
+  function joinOld(a, b) {
+    if (!a || !b) return a || b;
+    const rank = x => x.removed ? 5 : ACTIONS.indexOf(x.last);
+    const order = cmp(a.updatedAt,b.updatedAt) || cmp(rank(a),rank(b)) ||
+      cmp(a.rev,b.rev) || cmp(JSON.stringify(a),JSON.stringify(b));
+    const it = clone(order > 0 ? a : b);
+    for (const k of ['lapses','hesitations','corrects','rev','chapterSeenT']) it[k] = Math.max(a[k], b[k]);
+    for (const k of MODS) it.errorTypes[k] = Math.max(a.errorTypes[k], b.errorTypes[k]);
+    it.createdAt = Math.min(a.createdAt,b.createdAt);
+    return checkGate(it);
   }
 
-  // Auto-heal any legacy unmapped chapter slugs (e.g. ch5::issue -> ch5a::issue) preserving full lapse history
-  function healLegacyItems(store) {
-    if (!store || !store.items) return false;
-    var changed = false;
-    try {
-      if (typeof localStorage !== 'undefined' && localStorage.getItem('ielts-ch5-v1')) {
-        localStorage.removeItem('ielts-ch5-v1');
+  // Dates are anchored to the original local day even when another device
+  // replays the answer later or in a different time zone.
+  function eventDay(row, days) {
+    return new Date(row[0] - row[5]*60000 + days*86400000).toISOString().slice(0,10);
+  }
+  function advance(it, row) {
+    const [t, , action, mod, round] = row;
+    it.rev++;
+    it.updatedAt = Math.max(t, it.updatedAt);
+    it.chapterSeenT = Math.max(t, it.chapterSeenT);
+    const easeBy = delta => { it.ease = Math.min(2.50, Math.max(1.30, +(it.ease + delta).toFixed(2))); };
+    if (action === 'remove') {
+      it.removed = true;
+      it.removedAt = t;
+      it.pinned = it.graduated = false;
+      it.streak = it.activePass = 0;
+      return;
+    }
+    if (action === 'ok') it.corrects++;
+    if (it.removed && action === 'ok') return;
+    it.removed = false;
+    if (action === 'pin') {
+      it.pinned = true;
+      it.graduated = false;
+      it.due = eventDay(row, 0);
+      return;
+    }
+    it.last = action;
+    if (action === 'no' || action === 'mid') {
+      if (action === 'no') it.lapses++;
+      else it.hesitations++;
+      it.streak = it.activePass = 0;
+      it.graduated = false;
+      it.interval = action === 'no' ? 0 : 1;
+      easeBy(action === 'no' ? -0.25 : -0.12);
+      it.errorTypes[mod]++;
+      it.lastOkRound = null;
+      it.lastOkAt = 0;
+    } else {
+      it.streak++;
+      it.lastOkRound = round;
+      it.lastOkAt = t;
+      // Four-choice cloze is recognition. Only a typed response certifies recall.
+      if (mod === 'spell' || (mod === 'cloze' && row[6] === 1)) it.activePass++;
+      if (it.graduated) {
+        easeBy(0.06);
+        it.interval = Math.min(60, Math.max(4, Math.round((it.interval || 3) * it.ease)));
+      } else if (it.streak >= requiredStreak(it) && it.activePass >= requiredActive(it)) {
+        it.graduated = true;
+        it.pinned = false;
+        easeBy(0.08);
+        it.interval = Math.max(3, Math.round((isLeechEntry(it) ? 3 : 4) * it.ease / 2));
+      } else {
+        it.interval = it.streak >= 2 ? 2 : 1;
       }
-    } catch (e) {}
+    }
+    it.due = eventDay(row, it.interval);
+  }
 
-    Object.keys(store.items).forEach(function (id) {
-      var it = store.items[id];
-      if (!it || !it.w) {
-        delete store.items[id];
-        changed = true;
-        return;
+  // On a tie a mistake must break a streak, independently of merge direction.
+  function compareEvents(a,b) {
+    return cmp(a[0],b[0]) || cmp(ACTIONS.indexOf(a[2]),ACTIONS.indexOf(b[2])) ||
+      cmp(a[1],b[1]) || cmp(a[4],b[4]);
+  }
+  function validateEvent(row) {
+    requireValue(Array.isArray(row) && (row.length === 6 || row.length === 7) &&
+      validTime(row[0]) && row[0] > 0 && row[0] < 4102444800000 && validWriter(row[1]) &&
+      ACTIONS.includes(row[2]) && MODS.includes(row[3]) && safeName(row[4]) &&
+      Number.isInteger(row[5]) && Math.abs(row[5]) <= 900 && (row.length === 6 || row[6] === 1));
+  }
+  function logOf(it) {
+    return it && it.log ? it.log : { seed: it || null, rows: [] };
+  }
+  function checkpoint(ch, word, log) {
+    const at = log.rows.length ? log.rows[0][0] : 0;
+    const it = log.seed ? clone(log.seed) : blankItem(ch, word, at);
+    if (!log.fold) return it;
+    for (const arr of Object.values(log.fold)) {
+      // [last millisecond in this stream, rev, no, mid, ok, ...errors]
+      it.rev += arr[1]; it.lapses += arr[2]; it.hesitations += arr[3]; it.corrects += arr[4];
+      MODS.forEach((m, i) => { it.errorTypes[m] += arr[5+i]; });
+    }
+    Object.assign(it, log.state);
+    return checkGate(it);
+  }
+  const STATE_FIELDS = ['streak','activePass','ease','interval','due','last','graduated','pinned','removed',
+    'chapterSeenT','updatedAt','createdAt','lastOkAt','lastOkRound','removedAt'];
+  function scheduleState(it) {
+    const state = {};
+    for (const k of STATE_FIELDS) if (it[k] != null) state[k] = it[k];
+    return state;
+  }
+  function foldRow(log, it, row) {
+    if (!log.fold) log.fold = {};
+    const id = row[1];
+    const arr = log.fold[id] || (log.fold[id] = new Array(5 + MODS.length).fill(0));
+    arr[0] = row[0]; arr[1]++;
+    if (row[2] === 'no' || row[2] === 'mid') {
+      arr[row[2] === 'no' ? 2 : 3]++;
+      arr[5+MODS.indexOf(row[3])]++;
+    } else if (row[2] === 'ok') arr[4]++;
+    if (log.state && row[0] < log.state.updatedAt) {
+      // A late answer can predate another device's compacted history.
+      // Count it, but never use old successes to certify a more recent streak.
+      it.rev++;
+      it.createdAt = Math.min(it.createdAt,row[0]);
+      if (row[2] === 'ok') it.corrects++;
+      if (row[2] === 'no' || row[2] === 'mid') {
+        if (row[2] === 'no') it.lapses++;
+        else it.hesitations++;
+        it.errorTypes[row[3]]++;
+        it.graduated=false;
+        it.streak=it.activePass=it.lastOkAt=0;
+        it.lastOkRound=null;
       }
-      var mappedByKey = it.chKey && BY_KEY[it.chKey] ? BY_KEY[it.chKey] : null;
-      if (BY_ID[it.ch] && (!mappedByKey || mappedByKey.id === it.ch) && makeId(it.ch, it.w) === id) {
-        return;
+    } else advance(it,row);
+    log.state = scheduleState(it);
+  }
+  function project(ch, word, log, limit = MAX_TAIL) {
+    const it = checkpoint(ch, word, log);
+    while (log.rows.length > limit || (log.state && log.rows.length && log.rows[0][0] < log.state.updatedAt)) {
+      foldRow(log,it,log.rows.shift());
+    }
+    for (const row of log.rows) advance(it,row);
+    it.log = log;
+    return it;
+  }
+  function validateLog(raw, ch, word) {
+    requireValue(dict(raw) && Array.isArray(raw.rows) && raw.rows.length <= MAX_TAIL);
+    const log = {rows: [], seed: null};
+    if (raw.seed) log.seed = normalizeOld({...raw.seed,w:word},ch);
+    if (raw.fold) {
+      requireValue(dict(raw.fold) && Object.keys(raw.fold).length > 0 && dict(raw.state));
+      log.fold = {};
+      for (const [id,arr] of Object.entries(raw.fold)) {
+        requireValue(validWriter(id) && Array.isArray(arr) && arr.length === 5+MODS.length &&
+          validTime(arr[0]) && arr.slice(1).every(n=>Number.isSafeInteger(n) && n>=0 && n<=1e9));
+        log.fold[id] = arr.slice();
       }
-      var targetCh = mappedByKey;
-      if (!targetCh && typeof localStorage !== 'undefined') {
-        for (var i = 0; i < KNOWN_CHAPTERS.length; i++) {
-          var kc = KNOWN_CHAPTERS[i];
-          if (it.ch && kc.id.indexOf(it.ch) !== 0) continue;
-          try {
-            var raw = localStorage.getItem(kc.key);
-            if (!raw) continue;
-            var obj = JSON.parse(raw);
-            if (obj && obj.states && Object.prototype.hasOwnProperty.call(obj.states, it.w)) {
-              targetCh = kc;
-              break;
-            }
-          } catch (e) {}
-        }
+      log.state = scheduleState(normalizeOld({...raw.state,w:word},ch));
+    }
+    const seen = new Set();
+    for (const row of raw.rows) {
+      validateEvent(row);
+      const key = row[1] + '/' + row[4];
+      requireValue(!seen.has(key) && (!log.fold || !log.fold[row[1]] || row[0] > log.fold[row[1]][0]));
+      seen.add(key);
+      log.rows.push(row.slice());
+    }
+    log.rows.sort(compareEvents);
+    requireValue(log.rows.length || log.seed || log.state);
+    return log;
+  }
+
+  function joinItems(a,b) {
+    if (!a || !b) return a || b;
+    if (!a.log && !b.log) return joinOld(a,b);
+    const x = logOf(a), y = logOf(b);
+    const ch = resolveChapter(a.chKey) || resolveChapter(a.ch);
+    const log = {seed:joinOld(x.seed,y.seed),rows:[]};
+    if (x.fold || y.fold) {
+      const xf = x.fold || {}, yf = y.fold || {};
+      const covers = (p,q) => Object.keys(q).every(k => p[k] && p[k][0] >= q[k][0]);
+      log.fold = {};
+      for (const k of [...new Set([...Object.keys(xf),...Object.keys(yf)])].sort()) {
+        const newest = !yf[k] || (xf[k] && xf[k][0] > yf[k][0]) ? xf[k] : yf[k];
+        log.fold[k] = newest.slice();
       }
-      if (!targetCh && global.WB_CATALOG && Array.isArray(global.WB_CATALOG.words)) {
-        var wl = String(it.w).toLowerCase();
-        var prefMatch = null, anyMatch = null;
-        for (var j = 0; j < global.WB_CATALOG.words.length; j++) {
-          var cw = global.WB_CATALOG.words[j];
-          if (String(cw.w).toLowerCase() === wl) {
-            if (!anyMatch) anyMatch = cw;
-            if (it.ch && cw.ch.indexOf(it.ch) === 0) { prefMatch = cw; break; }
-          }
-        }
-        var hit = prefMatch || anyMatch;
-        if (hit) targetCh = BY_ID[hit.ch] || resolveChapter(hit.ch);
+      const left = covers(xf,yf), right = covers(yf,xf);
+      const chooseLeft = left !== right ? left :
+        (cmp(x.state.updatedAt,y.state.updatedAt) || cmp(JSON.stringify(x.state),JSON.stringify(y.state))) >= 0;
+      log.state = {...(chooseLeft ? x : y).state};
+      // Two offline writers can compact different prefixes. Their totals
+      // remain exact. Do not infer a successful streak across a missing gap.
+      if (!left && !right) {
+        Object.assign(log.state,{streak:0,activePass:0,graduated:false,lastOkAt:0,lastOkRound:null,interval:0});
       }
-      if (targetCh) {
-        var newId = makeId(targetCh.id, it.w);
-        var migrated = JSON.parse(JSON.stringify(it));
-        migrated.id = newId;
-        migrated.ch = targetCh.id;
-        migrated.chKey = targetCh.key;
-        if (newId !== id) {
-          store.items[newId] = store.items[newId] ? mergeWordItem(store.items[newId], migrated) : migrated;
-          delete store.items[id];
-          changed = true;
-        } else if (it.chKey !== targetCh.key || it.ch !== targetCh.id) {
-          it.ch = targetCh.id;
-          it.chKey = targetCh.key;
-          changed = true;
-        }
+    }
+    const seen = new Set();
+    for (const row of x.rows.concat(y.rows).sort(compareEvents)) {
+      const key = row[1] + '/' + row[4];
+      // A chapter's last state may have been harvested on a new device
+      // before it receives the v1 baseline that already counted that state.
+      if (row[1]==='legacy' && log.seed && row[0]<=log.seed.chapterSeenT) continue;
+      if (seen.has(key) || (log.fold && log.fold[row[1]] && row[0] <= log.fold[row[1]][0])) continue;
+      seen.add(key);
+      log.rows.push(row);
+    }
+    return project(ch, a.w, log);
+  }
+
+  function appendAnswer(store, ch, word, result, mod, options = {}) {
+    const id = makeId(ch.id,word);
+    const prev = store.items[id];
+    if (result === 'ok' && (!prev || prev.removed)) return null;
+    if (result === 'remove' && !prev) return null;
+    const writer = options.legacy ? 'legacy' : deviceId();
+    const log = logOf(prev);
+    const round = options.roundId || newId();
+    const t = options.timestamp || Date.now();
+    const repeated = log.rows.some(e=>e[1]===writer && e[4]===round);
+    if (repeated || (!options.roundId && mod === 'card' && result === 'ok' &&
+        prev && prev.lastOkAt && t >= prev.lastOkAt && t - prev.lastOkAt < 45000)) {
+      return {item:prev, justGraduated:false, tier:getTier(prev), duplicate:true};
+    }
+    let last = log.fold && log.fold[writer] ? log.fold[writer][0] : 0;
+    for (const row of log.rows) if (row[1]===writer) last = Math.max(last,row[0]);
+    const stamp = Math.max(t,last+1);
+    const event = [stamp,writer,result,mod,round,new Date(t).getTimezoneOffset()];
+    if (options.typed && mod === 'cloze') event.push(1);
+    validateEvent(event);
+    log.rows.push(event);
+    log.rows.sort(compareEvents);
+    const it = project(ch,word,log);
+    store.items[id] = it;
+    return {item:it, justGraduated:it.graduated && !(prev && prev.graduated), tier:getTier(it)};
+  }
+
+
+  // Local commits. A dirty generation belongs to the data, never to a timer.
+  const SCHEMA = 'ielts-zhenjing-cloud-v2';
+  const OLD_SCHEMA = 'ielts-zhenjing-cloud-v1';
+  const KEY_RE = /^ielts-ch\d+[a-z]?-p\d+-\d+(?:-mine)?-v\d+$/i;
+  const MAX_BYTES = 8 * 1024 * 1024;
+  function emit(name, detail) {
+    if (typeof global.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
+      global.dispatchEvent(new CustomEvent(name, {detail}));
+    }
+  }
+  function localError(error) {
+    const message = '本机未能保存或读取进度。请保留原始数据，检查可用空间并备份后重试。';
+    if (global.document && document.body && document.createElement) {
+      let warning = document.getElementById('wbLocalError');
+      if (!warning) {
+        warning = document.createElement('div');
+        warning.id = 'wbLocalError';
+        warning.setAttribute('role','alert');
+        warning.style.cssText='position:sticky;top:0;z-index:5000;padding:12px 18px;color:#fff;background:#963a26';
+        warning.appendChild(document.createTextNode(message + ' '));
+        const download = document.createElement('button');
+        download.textContent = '下载本机原始记录';
+        download.onclick = downloadRawStudyData;
+        warning.appendChild(download);
+        document.body.prepend(warning);
       }
-    });
+    }
+    return new Error(message, {cause:error});
+  }
+  // This export still works if a malformed value or a full storage area
+  // prevents normal migration. Include only study keys, never cloud settings.
+  function downloadRawStudyData() {
+    const entries = {};
+    const keys = [OLD_KEY,WB_KEY,BACKUP_KEY,'ielts-ch5-v1'];
+    for (const k of chapterKeys()) keys.push(k,k+'-reading');
+    for (const k of keys) {
+      const raw = localStorage.getItem(k);
+      if (raw !== null) entries[k] = raw;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(entries)],{type:'application/json'}));
+    a.download='ielts-raw-recovery-'+today()+'.json';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+  }
+  function put(key, text) {
+    try { localStorage.setItem(key,text); }
+    catch (e) { throw localError(e); }
+  }
+  function localJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch (e) { throw localError(e); }
+  }
+  function emptyStore() {
+    return {version:2,updatedAt:0,lastCloudSyncAt:0,dirty:'',resets:{},items:{}};
+  }
+  function chapterKeys() {
+    const keys = new Set(KNOWN_CHAPTERS.map(ch=>ch.key));
+    for (let i=0;i<localStorage.length;i++) {
+      const k=localStorage.key(i);
+      if (KEY_RE.test(k)) keys.add(k);
+    }
+    return keys;
+  }
+  function readChapterData() {
+    const chapters = {}, readings = {};
+    for (const key of chapterKeys()) {
+      const progress = localJSON(key,null);
+      const reading = localJSON(key+'-reading',null);
+      if (progress) chapters[key] = progress;
+      if (reading) readings[key+'-reading'] = reading;
+    }
+    return {chapters,readings};
+  }
+  function backupBeforeMigration() {
+    if (localStorage.getItem(BACKUP_KEY)) return;
+    const old = localJSON(OLD_KEY,null);
+    const data = readChapterData();
+    const shadow = localJSON('ielts-ch5-v1',null);
+    if (shadow) data.chapters['ielts-ch5-v1'] = shadow;
+    if (!old && !Object.keys(data.chapters).length && !Object.keys(data.readings).length) return;
+    const backup = {schema:OLD_SCHEMA,exportedAt:Date.now(),weakbook:old || {items:{}},...data};
+    put(BACKUP_KEY, JSON.stringify(backup));
+  }
+  function getMigrationBackup() { return localStorage.getItem(BACKUP_KEY); }
+
+  function loadStore() {
+    const store = localJSON(WB_KEY,null);
+    if (store) {
+      if (!dict(store.items) || store.version !== 2) throw localError('未知的本机进度版本');
+      return store;
+    }
+    backupBeforeMigration();
+    const original = localJSON(OLD_KEY,null);
+    const next = emptyStore();
+    if (original) {
+      try { next.items = normalizeItems(original.items,false); }
+      catch (e) { throw localError(e); }
+    }
+    // Leave the original v1 record and legacy chapters untouched.
+    if (original || getMigrationBackup()) persist(next,{},true);
+    return next;
+  }
+
+  function shrink(store, count) {
+    for (const [id,it] of Object.entries(store.items)) {
+      if (!it.log || it.log.rows.length <= count) continue;
+      const ch = resolveChapter(it.chKey) || resolveChapter(it.ch);
+      store.items[id] = project(ch,it.w,it.log,count);
+    }
+  }
+  function commitLocal(changes) {
+    const original = [];
+    try {
+      for (const [key, val] of Object.entries(changes)) {
+        const before = localStorage.getItem(key);
+        if (before === val) continue;
+        if (val === null) localStorage.removeItem(key);
+        else localStorage.setItem(key,val);
+        original.push([key,before]);
+      }
+    } catch (e) {
+      for (const [key, val] of original.reverse()) {
+        if (val === null) localStorage.removeItem(key);
+        else localStorage.setItem(key,val);
+      }
+      throw e;
+    }
+  }
+  function persist(store, changes, dirty) {
+    if (dirty) {
+      store.dirty = newId();
+      store.updatedAt = Date.now();
+    }
+    const writes = {};
+    for (const [k,v] of Object.entries(changes)) {
+      writes[k] = v === null ? null : JSON.stringify(v);
+      if (v && dict(v.states) && BY_KEY[k]?.extUrl) observeChapter(store,k,v.states);
+    }
+    let data = JSON.stringify(store);
+    if (data.length > 3300000) {
+      shrink(store,8);
+      data = JSON.stringify(store);
+    }
+    // Keep the authoritative record until all chapter changes have fit.
+    try { commitLocal({...writes,[WB_KEY]:data}); }
+    catch (e) {
+      try {
+        localStorage.removeItem(WB_DYNMETA_KEY);
+        shrink(store,4);
+        data = JSON.stringify(store);
+        commitLocal({...writes,[WB_KEY]:data});
+      } catch (err) { throw localError(err); }
+    }
+    updateBadges(store);
+    if (dirty) armSync();
+  }
+  function saveStore(store, skipAutoCloud) {
+    persist(store,{},!skipAutoCloud);
+  }
+  function canonicalChapter(it) {
+    if (own(BY_KEY,it.chKey)) return BY_KEY[it.chKey];
+    if (own(BY_ID,it.ch)) return BY_ID[it.ch];
+    if (KEY_RE.test(it.chKey)) return resolveChapter(it.chKey);
+    const candidates = KNOWN_CHAPTERS.filter(c => c.id.startsWith(it.ch));
+    for (const ch of candidates) {
+      const saved = localJSON(ch.key,null);
+      if (saved && saved.states && own(saved.states,it.w)) return ch;
+    }
+    const cat = global.WB_CATALOG;
+    const matches = cat && cat.words && cat.words.filter(m => m.w === it.w && m.ch.startsWith(it.ch));
+    if (matches && matches.length === 1) return resolveChapter(matches[0].ch);
+    return resolveChapter(it.ch);
+  }
+  function normalizeItems(items, modern) {
+    requireValue(dict(items) && Object.keys(items).length <= 15000);
+    const clean = {};
+    for (const [id,raw] of Object.entries(items)) {
+      requireValue(dict(raw) && safeName(raw.w) && raw.w.trim()===raw.w &&
+        typeof raw.ch==='string' && /^ch\d{1,3}[a-z]?(?:_p\d+)?$/i.test(raw.ch) &&
+        id===makeId(raw.ch,raw.w));
+      const ch=canonicalChapter(raw);
+      requireValue(ch);
+      let it;
+      if (modern && raw.log) it = project(ch,raw.w,validateLog(raw.log,ch,raw.w));
+      else it = normalizeOld(raw,ch);
+      clean[it.id] = joinItems(clean[it.id],it);
+    }
+    return clean;
+  }
+  function healAliases(store) {
+    let changed = false;
+    for (const [id,it] of Object.entries(store.items)) {
+      if (own(BY_ID,it.ch) && BY_ID[it.ch].key===it.chKey && id===makeId(it.ch,it.w)) continue;
+      const ch = canonicalChapter(it);
+      if (!ch || (ch.id===it.ch && ch.key===it.chKey)) continue;
+      const nextId = makeId(ch.id,it.w);
+      const mapped = {...it,id:nextId,ch:ch.id,chKey:ch.key};
+      if (mapped.log && mapped.log.seed) {
+        Object.assign(mapped.log.seed,{id:nextId,ch:ch.id,chKey:ch.key});
+      }
+      delete store.items[id];
+      store.items[nextId] = joinItems(store.items[nextId],mapped);
+      changed = true;
+    }
     return changed;
   }
 
-  // Zero-config auto-harvest across all same-origin chapter localStorage keys
-  function scanOriginChapters(existingStore) {
-    var store = existingStore || loadStore();
-    var healed = healLegacyItems(store);
-    var changed = healed;
-    var keysToScan = KNOWN_CHAPTERS.map(function (c) { return c.key; });
-
-    try {
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (k && /^ielts-ch\d+[a-z]?-p\d+-\d+.*-v\d+$/i.test(k) && keysToScan.indexOf(k) === -1) {
-          keysToScan.push(k);
-        }
-      }
-    } catch (e) {}
-
-    keysToScan.forEach(function (lsKey) {
-      var ch = resolveChapter(lsKey);
-      if (!ch) return;
-      var parsed = null;
-      try {
-        var raw = localStorage.getItem(lsKey);
-        if (!raw) return;
-        parsed = JSON.parse(raw);
-      } catch (e) { return; }
-      var states = (parsed && parsed.states) || null;
-      if (!states || typeof states !== 'object') return;
-
-      Object.keys(states).forEach(function (w) {
-        var s = states[w];
-        if (!s || typeof s !== 'object') return;
-        var id = makeId(ch.id, w);
-        var cur = store.items[id];
-        var stTime = +s.t || 0;
-
-        if (s.last === 'no' || s.last === 'mid') {
-          if (!cur) {
-            store.items[id] = {
-              id: id,
-              ch: ch.id,
-              chKey: ch.key,
-              w: w,
-              lapses: s.last === 'no' ? 1 : 0,
-              hesitations: s.last === 'mid' ? 1 : 0,
-              corrects: 0,
-              streak: 0,
-              activePass: 0,
-              ease: s.last === 'no' ? 2.05 : 2.18,
-              interval: s.last === 'no' ? 0 : 1,
-              due: s.due || (s.last === 'no' ? today() : addDays(1)),
-              last: s.last,
-              graduated: false,
-              pinned: false,
-              removed: false,
-              errorTypes: defaultErrorTypes(),
-              chapterSeenT: stTime,
-              createdAt: stTime || Date.now(),
-              updatedAt: stTime || Date.now(),
-              rev: 1
-            };
-            store.items[id].errorTypes.meaning = 1;
-            changed = true;
-          } else if (!cur.removed && stTime > (cur.chapterSeenT || 0) && stTime > (cur.updatedAt || 0) + 1500) {
-            // New unhooked mistake occurred directly inside a legacy chapter (e.g. Ch.3-Ch.11)
-            if (s.last === 'no') {
-              cur.lapses = (cur.lapses || 0) + 1;
-              cur.ease = Math.max(1.30, +((cur.ease || 2.20) - 0.25).toFixed(2));
-              cur.due = today();
-            } else {
-              cur.hesitations = (cur.hesitations || 0) + 1;
-              cur.ease = Math.max(1.30, +((cur.ease || 2.20) - 0.12).toFixed(2));
-              cur.due = s.due || addDays(1);
-            }
-            cur.streak = 0;
-            cur.activePass = 0;
-            cur.last = s.last;
-            cur.graduated = false;
-            cur.chapterSeenT = stTime;
-            cur.updatedAt = stTime;
-            cur.rev = (cur.rev || 1) + 1;
-            changed = true;
-          }
-        }
+  function harvest(store,ch,states) {
+    let changed = false;
+    for (const [w,s] of Object.entries(states)) {
+      if (!safeName(w) || !s || !['no','mid'].includes(s.last)) continue;
+      const it = store.items[makeId(ch.id,w)];
+      const t = validTime(s.t) ? s.t : 0;
+      if (own(store.resets,ch.key) && t <= store.resets[ch.key]) continue;
+      if (it && (t <= it.chapterSeenT || t <= it.updatedAt)) continue;
+      const time = t || 1;
+      // Multiple devices can observe the same legacy last-state record.
+      const res = appendAnswer(store,ch,w,s.last,'meaning',{
+        legacy:true,timestamp:time,roundId:'legacy-'+time
       });
-    });
-
-    if (changed) {
-      saveStore(store, !healed);
+      if (res && !res.duplicate) changed = true;
     }
+    return changed;
+  }
+  // Old, separately hosted chapters write only the last state of each word.
+  // Also notice progress when only correct answers were saved since the pull.
+  function observeChapter(store,key,states) {
+    const observed = store.observed ||= {};
+    const values = Object.values(states);
+    let latest=0;
+    for (const s of values) if (s && validTime(s.t)) latest=Math.max(latest,s.t);
+    const version = values.length + '/' + latest;
+    if (observed[key]===version) return false;
+    observed[key]=version;
+    return true;
+  }
+  function scanOriginChapters(existingStore) {
+    const store = existingStore || loadStore();
+    let changed = healAliases(store);
+    for (const key of chapterKeys()) {
+      const data = localJSON(key,null);
+      if (data && dict(data.states)) {
+        const ch=resolveChapter(key);
+        changed = harvest(store,ch,data.states) || changed;
+        if (ch.extUrl) changed=observeChapter(store,key,data.states) || changed;
+      }
+    }
+    const old = localJSON('ielts-ch5-v1',null);
+    if (old && dict(old.states)) {
+      for (const [w,s] of Object.entries(old.states)) {
+        if (!safeName(w)) continue;
+        const ch = canonicalChapter({ch:'ch5',w});
+        if (ch) changed = harvest(store,ch,{[w]:s}) || changed;
+      }
+    }
+    if (changed) persist(store,{},true);
     return store;
   }
 
-  function writeBackToChapter(ch, word, item) {
-    if (!ch || !ch.key) return;
-    try {
-      var raw = localStorage.getItem(ch.key);
-      var obj = raw ? JSON.parse(raw) : { states: {} };
-      if (!obj || typeof obj !== 'object') obj = { states: {} };
-      if (!obj.states || typeof obj.states !== 'object') obj.states = {};
-      var prev = obj.states[word] || { level: 0 };
-      if (item.last === 'no') {
-        obj.states[word] = { level: 0, due: today(), last: 'no', t: item.updatedAt };
-      } else if (item.last === 'mid') {
-        obj.states[word] = { level: 0, due: addDays(1), last: 'mid', t: item.updatedAt };
-      } else if (item.last === 'ok') {
-        var nextLvl = item.graduated ? Math.max(2, (prev.level || 0) + 1) : Math.max(1, prev.level || 1);
-        obj.states[word] = {
-          level: Math.min(5, nextLvl),
-          due: item.due || addDays(1),
-          last: 'ok',
-          t: item.updatedAt
-        };
-      }
-      localStorage.setItem(ch.key, JSON.stringify(obj));
-    } catch (e) {}
+
+  function chapterState(prev, result, item, time, schedule) {
+    const level = prev && prev.level || 0;
+    if (result !== 'ok') return {level:0,last:result,t:time,due:item.due};
+    if (item) {
+      const next = item.graduated ? Math.max(2,level+1) : Math.max(1,level);
+      return {level:Math.min(5,next),last:result,t:time,due:item.due};
+    }
+    const steps = schedule || [1,2,4,7];
+    return {level:Math.min(steps.length+1,level+1),last:result,t:time,due:addDays(steps[level] || 15)};
   }
 
-  /**
-   * Record a study interaction into the global memory ledger.
-   * @param {string} chOrKey Chapter ID ('ch13b') or localStorage KEY ('ielts-ch13b-p165-169-v1')
-   * @param {string} word Target word lemma
-   * @param {'no'|'mid'|'ok'|'pin'|'remove'} result User performance outcome
-   * @param {'meaning'|'spell'|'syn'|'cloze'|'listen'|'card'} modality Exercise modality
-   * @param {object} [opts] { roundId, syncChapter, timestamp }
-   */
+  // A chapter never flushes a stale in-memory copy of its entire vocabulary.
+  // Quizzes use the same transaction for all answers on a submitted sheet.
+  function recordBatch(chOrKey, answers, options={}) {
+    const ch=resolveChapter(chOrKey);
+    requireValue(ch && Array.isArray(answers));
+    const store=loadStore();
+    const chapter=localJSON(ch.key,{states:{}});
+    requireValue(dict(chapter) && dict(chapter.states));
+    let dirty=false, touched=false;
+    const results=[];
+    for (const answer of answers) {
+      const {word,result} = answer;
+      const mod=answer.modality || 'card';
+      requireValue(safeName(word) && MODS.includes(mod) && ACTIONS.includes(result));
+      const opts={...options,...answer.options};
+      const prev=chapter.states[word];
+      const minTime = (store.resets[ch.key] || 0) + 1;
+      opts.timestamp=Math.max(opts.timestamp || Date.now(),minTime);
+      const res=appendAnswer(store,ch,word,result,mod,opts);
+      results.push(res);
+      if (res && res.duplicate) continue;
+      if (res) {
+        dirty = true;
+        captureDynamicWordMeta(ch,word);
+      }
+      if ((!res && opts.onlyTracked) || !opts.syncChapter || result==='remove' || result==='pin') continue;
+      const time=res ? res.item.updatedAt : opts.timestamp;
+      chapter.states[word]=chapterState(prev,res ? res.item.last : result,res && res.item,time,opts.schedule);
+      touched=dirty=true;
+    }
+    if (dirty) persist(store,touched ? {[ch.key]:chapter} : {},true);
+    return results;
+  }
   function record(chOrKey, word, result, modality, opts) {
-    opts = opts || {};
-    var ch = resolveChapter(chOrKey);
-    if (!ch || !word) return null;
-    var mod = modality || 'card';
-    var isActive = (mod === 'spell' || mod === 'cloze');
-    var now = opts.timestamp || Date.now();
-
-    var store = loadStore();
-    var id = makeId(ch.id, word);
-    var it = store.items[id];
-
-    if (result === 'remove') {
-      if (it) {
-        it.removed = true;
-        it.pinned = false;
-        it.updatedAt = now;
-        it.removedAt = now;
-        it.rev = (it.rev || 1) + 1;
-        saveStore(store);
-      }
-      return it;
-    }
-
-    // Do not record easy words answered 'ok' that have never been missed/pinned
-    if (result === 'ok' && (!it || it.removed)) {
-      return null;
-    }
-
-    if (!it) {
-      it = {
-        id: id,
-        ch: ch.id,
-        chKey: ch.key,
-        w: word,
-        lapses: 0,
-        hesitations: 0,
-        corrects: 0,
-        streak: 0,
-        activePass: 0,
-        ease: 2.30,
-        interval: 0,
-        due: today(),
-        last: result === 'pin' ? 'mid' : result,
-        graduated: false,
-        pinned: false,
-        removed: false,
-        errorTypes: defaultErrorTypes(),
-        chapterSeenT: now,
-        createdAt: now,
-        updatedAt: now,
-        rev: 0
-      };
-      store.items[id] = it;
-    }
-
-    it.removed = false;
-    it.chKey = ch.key;
-    var justGraduated = false;
-
-    if (result === 'pin') {
-      it.pinned = true;
-      it.graduated = false;
-      if ((it.lapses || 0) === 0 && (it.hesitations || 0) === 0) {
-        it.hesitations = 1;
-      }
-      it.due = today();
-    } else if (result === 'no') {
-      it.lapses = (it.lapses || 0) + 1;
-      it.streak = 0;
-      it.activePass = 0;
-      it.last = 'no';
-      it.graduated = false;
-      it.interval = 0;
-      it.due = today();
-      it.ease = Math.max(1.30, +((it.ease || 2.30) - 0.25).toFixed(2));
-      if (!it.errorTypes) it.errorTypes = defaultErrorTypes();
-      it.errorTypes[mod] = (it.errorTypes[mod] || 0) + 1;
-      it.lastOkRound = null;
-    } else if (result === 'mid') {
-      it.hesitations = (it.hesitations || 0) + 1;
-      it.streak = 0;
-      it.activePass = 0;
-      it.last = 'mid';
-      it.graduated = false;
-      it.interval = 1;
-      it.due = addDays(1);
-      it.ease = Math.max(1.30, +((it.ease || 2.30) - 0.12).toFixed(2));
-      if (!it.errorTypes) it.errorTypes = defaultErrorTypes();
-      it.errorTypes[mod] = (it.errorTypes[mod] || 0) + 1;
-      it.lastOkRound = null;
-    } else if (result === 'ok') {
-      it.corrects = (it.corrects || 0) + 1;
-      it.last = 'ok';
-      var sameRound = opts.roundId && it.lastOkRound === opts.roundId;
-      var rapidCardRepeat = !opts.roundId && mod === 'card' && it.lastOkAt && (now - it.lastOkAt < 45000);
-
-      if (!sameRound && !rapidCardRepeat) {
-        it.streak = (it.streak || 0) + 1;
-        if (opts.roundId) it.lastOkRound = opts.roundId;
-        it.lastOkAt = now;
-      }
-      if (isActive) {
-        it.activePass = (it.activePass || 0) + 1;
-      }
-
-      var reqS = requiredStreak(it);
-      var reqA = requiredActive(it);
-      var wasGrad = !!it.graduated;
-
-      if (!wasGrad) {
-        if ((it.streak || 0) >= reqS && (it.activePass || 0) >= reqA) {
-          it.graduated = true;
-          it.pinned = false;
-          justGraduated = true;
-          it.ease = Math.min(2.50, +((it.ease || 2.10) + 0.08).toFixed(2));
-          var baseIv = isLeechEntry(it) ? 3 : 4;
-          it.interval = Math.max(3, Math.round(baseIv * (it.ease / 2.0)));
-          it.due = addDays(it.interval);
-        } else {
-          // Consolidation step before graduation
-          it.interval = (it.streak || 0) >= 2 ? 2 : 1;
-          it.due = addDays(it.interval);
-        }
-      } else {
-        // Post-graduation periodic reinforcement
-        it.ease = Math.min(2.50, +((it.ease || 2.15) + 0.06).toFixed(2));
-        it.interval = Math.min(60, Math.max(4, Math.round((it.interval || 3) * it.ease)));
-        it.due = addDays(it.interval);
-      }
-    }
-
-    it.updatedAt = now;
-    it.chapterSeenT = now;
-    it.rev = (it.rev || 0) + 1;
-
-    captureDynamicWordMeta(ch, word);
-    saveStore(store);
-
-    if (opts.syncChapter) {
-      writeBackToChapter(ch, word, it);
-    }
-
-    return { item: it, justGraduated: justGraduated, tier: getTier(it) };
+    return recordBatch(chOrKey,[{word,result,modality}],opts)[0];
   }
+  function saveReading(key, rec) {
+    requireValue(KEY_RE.test(key));
+    const store=loadStore();
+    const rk=key+'-reading';
+    const t=Math.max(Date.now(),(store.resets[key]||0)+1,readTime(localJSON(rk,{}))+1);
+    persist(store,{[rk]:cleanReading({...rec,t})},true);
+  }
+  function resetChapter(key, replacement) {
+    requireValue(KEY_RE.test(key));
+    const store=loadStore();
+    const old=localJSON(key,{states:{}});
+    const at=Math.max(Date.now(),store.resets[key]||0,readTime(localJSON(key+'-reading',{})),
+      ...Object.values(old.states).map(s=>s.t||0))+1;
+    const changes={};
+    const states=cleanStates(replacement || {});
+    store.resets[key]=at;
+    if (replacement) {
+      for (const s of Object.values(states)) s.t=at+1;
+      const prior=localJSON(key+'-reading',null);
+      if (prior) changes[key+'-reading']={...prior,t:at+1};
+      harvest(store,resolveChapter(key),states);
+    } else {
+      changes[key+'-reading']=null;
+    }
+    changes[key]={states};
+    persist(store,changes,true);
+  }
+
 
   function getStats(existingStore) {
     var store = existingStore || scanOriginChapters();
     var td = today();
     var leech = 0, fragile = 0, dueNow = 0, graduated = 0, activeTotal = 0;
-    var byChapter = {};
+    var byChapter = Object.create(null);
 
     Object.keys(store.items).forEach(function (id) {
       var it = store.items[id];
@@ -678,146 +890,86 @@
     }
   }
 
-  // ---------- CRDT-Style Monotonic Merge & Full-Site Snapshot ----------
-  function exportFullSnapshot() {
-    var store = scanOriginChapters();
-    var chapters = {};
-    var readings = {};
-    var keys = KNOWN_CHAPTERS.map(function (c) { return c.key; });
+
+  let chapterData;
+  function registerChapter(data) { chapterData = data; }
+  function captureDynamicWordMeta(ch, word) {
+    if (!chapterData || !Array.isArray(chapterData.words)) return;
+    var wObj = null;
+    for (var i = 0; i < chapterData.words.length; i++) {
+      if (chapterData.words[i].w === word) { wObj = chapterData.words[i]; break; }
+    }
+    if (!wObj) return;
     try {
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (!k) continue;
-        if (/^ielts-ch\d+[a-z]?-p\d+-\d+.*-v\d+$/i.test(k) && keys.indexOf(k) === -1) keys.push(k);
+      var cache = JSON.parse(localStorage.getItem(WB_DYNMETA_KEY) || '{}');
+      var id = makeId(ch.id, word);
+      var aud = (chapterData.audio && chapterData.audio[word]) || '';
+      if (aud && !/^https?:|^data:|^\.\.\//.test(aud)) {
+        aud = '../' + (ch.localSlug || ch.id) + '/' + aud.replace(/^\.\//, '');
       }
-      keys.forEach(function (k) {
-        var v = localStorage.getItem(k);
-        if (v) {
-          try { chapters[k] = JSON.parse(v); } catch (e) {}
+      var clozeItem = null;
+      if (Array.isArray(chapterData.cloze)) {
+        for (var j = 0; j < chapterData.cloze.length; j++) {
+          if (chapterData.cloze[j].w === word) {
+            var c = chapterData.cloze[j];
+            var fullAud = (c.full && chapterData.audio && chapterData.audio[c.full]) || '';
+            if (fullAud && !/^https?:|^data:|^\.\.\//.test(fullAud)) {
+              fullAud = '../' + (ch.localSlug || ch.id) + '/' + fullAud.replace(/^\.\//, '');
+            }
+            clozeItem = {
+              w: c.w,
+              s: c.s,
+              zh: c.zh || '',
+              full: c.full || '',
+              form: c.form || c.w,
+              opts: Array.isArray(c.opts) ? c.opts.filter(function (o) { return o !== c.w; }).slice(0, 3) : [],
+              audio: fullAud
+            };
+            break;
+          }
         }
-        var rv = localStorage.getItem(k + '-reading');
-        if (rv) {
-          try { readings[k + '-reading'] = JSON.parse(rv); } catch (e) {}
-        }
-      });
+      }
+      var exAud = (wObj.ex_en && chapterData.audio && chapterData.audio[wObj.ex_en]) || '';
+      if (exAud && !/^https?:|^data:|^\.\.\//.test(exAud)) {
+        exAud = '../' + (ch.localSlug || ch.id) + '/' + exAud.replace(/^\.\//, '');
+      }
+      cache[id] = {
+        id: id,
+        ch: ch.id,
+        chKey: ch.key,
+        chTag: ch.tag,
+        chTitle: ch.title,
+        w: wObj.w,
+        ipa: wObj.ipa || '',
+        pos: wObj.pos || '',
+        zh: wObj.zh || '',
+        book_zh: wObj.book_zh || '',
+        senses: wObj.senses || [[wObj.pos || '', wObj.zh || '']],
+        poly: !!wObj.poly,
+        page: wObj.page || 0,
+        hint: (chapterData.hints && chapterData.hints[word]) || '',
+        synonyms: ((chapterData.synonyms && chapterData.synonyms[word]) || []).filter(function (s) {
+          return s && s.trim().split(/\s+/).length <= 4;
+        }),
+        confuse: wObj.confuse || '',
+        colloc: wObj.colloc || '',
+        deriv: wObj.deriv || '',
+        note: wObj.note || '',
+        ex_en: wObj.ex_en || '',
+        ex_zh: wObj.ex_zh || '',
+        alts: wObj.alts || [],
+        audio: aud,
+        exAudio: exAud,
+        cloze: clozeItem
+      };
+      // Never let the optional cache crowd out actual study data.
+      const ids = Object.keys(cache);
+      while (ids.length > 80) delete cache[ids.shift()];
+      localStorage.setItem(WB_DYNMETA_KEY, JSON.stringify(cache));
     } catch (e) {}
-
-    return {
-      schema: 'ielts-zhenjing-cloud-v1',
-      exportedAt: Date.now(),
-      exportedDate: new Date().toISOString(),
-      weakbook: store,
-      chapters: chapters,
-      readings: readings
-    };
   }
 
-  function mergeWordItem(a, b) {
-    if (!a) return JSON.parse(JSON.stringify(b));
-    if (!b) return JSON.parse(JSON.stringify(a));
-    var aT = +a.updatedAt || 0, bT = +b.updatedAt || 0;
-    var newer = bT >= aT ? b : a;
-    var out = JSON.parse(JSON.stringify(newer));
 
-    // Handle explicit manual removal if newer
-    var remA = a.removed ? (+a.removedAt || aT) : 0;
-    var remB = b.removed ? (+b.removedAt || bT) : 0;
-    var maxRem = Math.max(remA, remB);
-    if (maxRem > 0 && maxRem >= Math.max(aT, bT)) {
-      out.removed = true;
-      out.removedAt = maxRem;
-      return out;
-    }
-
-    // Preserve monotonic lifetime failure history across devices
-    out.lapses = Math.max(+a.lapses || 0, +b.lapses || 0);
-    out.hesitations = Math.max(+a.hesitations || 0, +b.hesitations || 0);
-    out.corrects = Math.max(+a.corrects || 0, +b.corrects || 0);
-    out.rev = Math.max(+a.rev || 1, +b.rev || 1);
-    out.createdAt = Math.min(+a.createdAt || Date.now(), +b.createdAt || Date.now());
-    out.chapterSeenT = Math.max(+a.chapterSeenT || 0, +b.chapterSeenT || 0);
-
-    var et = defaultErrorTypes();
-    Object.keys(et).forEach(function (k) {
-      var va = (a.errorTypes && +a.errorTypes[k]) || 0;
-      var vb = (b.errorTypes && +b.errorTypes[k]) || 0;
-      et[k] = Math.max(va, vb);
-    });
-    out.errorTypes = et;
-
-    // Re-verify graduation gate if merged lapses promoted word to Leech
-    if (out.graduated) {
-      if ((out.streak || 0) < requiredStreak(out) || (out.activePass || 0) < requiredActive(out)) {
-        out.graduated = false;
-      }
-    }
-    return out;
-  }
-
-  function mergeFullSnapshot(remoteSnap, skipSaveCloud) {
-    if (!remoteSnap || typeof remoteSnap !== 'object') {
-      throw new Error('无效的云端同步数据结构');
-    }
-    var localStore = scanOriginChapters();
-    var remoteWB = remoteSnap.weakbook || (remoteSnap.items ? remoteSnap : null);
-    var mergedCount = 0;
-
-    if (remoteWB && remoteWB.items && typeof remoteWB.items === 'object') {
-      Object.keys(remoteWB.items).forEach(function (id) {
-        var rIt = remoteWB.items[id];
-        if (!rIt || !rIt.w || !rIt.ch) return;
-        localStore.items[id] = mergeWordItem(localStore.items[id], rIt);
-        mergedCount++;
-      });
-    }
-
-    // Merge chapter states by per-word timestamp `t`
-    var chapMerged = 0;
-    if (remoteSnap.chapters && typeof remoteSnap.chapters === 'object') {
-      Object.keys(remoteSnap.chapters).forEach(function (lsKey) {
-        if (!/^ielts-ch/i.test(lsKey) || /^ielts-ch5-v1$/i.test(lsKey)) return;
-        var rObj = remoteSnap.chapters[lsKey];
-        if (!rObj || typeof rObj.states !== 'object') return;
-        var lObj = { states: {} };
-        try {
-          var raw = localStorage.getItem(lsKey);
-          if (raw) lObj = JSON.parse(raw) || { states: {} };
-        } catch (e) {}
-        if (!lObj.states) lObj.states = {};
-        Object.keys(rObj.states).forEach(function (w) {
-          var rs = rObj.states[w];
-          var ls = lObj.states[w];
-          if (!rs) return;
-          if (!ls || (+rs.t || 0) > (+ls.t || 0)) {
-            lObj.states[w] = rs;
-          }
-        });
-        try {
-          localStorage.setItem(lsKey, JSON.stringify(lObj));
-          chapMerged++;
-        } catch (e) {}
-      });
-    }
-
-    if (remoteSnap.readings && typeof remoteSnap.readings === 'object') {
-      Object.keys(remoteSnap.readings).forEach(function (rk) {
-        if (!/^ielts-ch.*-reading$/i.test(rk) || /^ielts-ch5-v1-reading$/i.test(rk)) return;
-        try {
-          if (!localStorage.getItem(rk)) {
-            localStorage.setItem(rk, JSON.stringify(remoteSnap.readings[rk]));
-          }
-        } catch (e) {}
-      });
-    }
-
-    var healedRemote = healLegacyItems(localStore);
-    localStore.lastCloudSyncAt = Date.now();
-    saveStore(localStore, healedRemote ? false : !!skipSaveCloud);
-    scanOriginChapters(localStore);
-    return { mergedWords: mergedCount, mergedChapters: chapMerged, stats: getStats(localStore) };
-  }
-
-  // ---------- Compressed Cross-Device Sync Code (WBZ1:...) ----------
   function bytesToBase64Url(bytes) {
     var bin = '';
     for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -832,318 +984,656 @@
     return out;
   }
 
+
+  // Wire snapshots contain portable study data only. Device identity, queued
+  // revisions, local sync timestamps and credentials never travel with them.
+  function cleanStates(states) {
+    requireValue(dict(states) && Object.keys(states).length <= 15000);
+    const clean = {};
+    for (const [w,s] of Object.entries(states)) {
+      requireValue(safeName(w) && dict(s) && Number.isInteger(s.level) && s.level>=0 && s.level<=20 &&
+        ['no','mid','ok'].includes(s.last) && validDay(s.due) && validTime(s.t ?? 0));
+      clean[w]={level:s.level,due:s.due,last:s.last,t:s.t || 0};
+    }
+    return clean;
+  }
+  function cleanReading(r) {
+    requireValue(dict(r) && Number.isInteger(r.score) && Number.isInteger(r.total) &&
+      r.total>0 && r.total<=1000 && r.score>=0 && r.score<=r.total && validDay(r.at) &&
+      validTime(r.t ?? 0) && (r.detail == null || (typeof r.detail === 'string' && r.detail.length<2048)));
+    return {score:r.score,total:r.total,detail:r.detail || '',at:r.at,t:readTime(r)};
+  }
+  function readTime(r) {
+    return r && (r.t || Date.parse(r.at) || 0);
+  }
+  function normalizeSnapshot(snap) {
+    requireValue(dict(snap));
+    const modern=snap.schema===SCHEMA;
+    requireValue(modern || snap.schema===OLD_SCHEMA || (!snap.schema && dict(snap.items)));
+    const wb=snap.weakbook || snap;
+    const out={items:normalizeItems(wb.items,modern || wb.version===2), resets:{}, chapters:{}, readings:{}};
+    requireValue(dict(snap.chapters ?? {}) && dict(snap.readings ?? {}) && dict(wb.resets ?? {}));
+    for (const [key,t] of Object.entries(wb.resets || {})) {
+      requireValue(KEY_RE.test(key) && validTime(t));
+      out.resets[key]=t;
+    }
+    for (const [key,c] of Object.entries(snap.chapters || {})) {
+      requireValue(dict(c) && (KEY_RE.test(key) || key==='ielts-ch5-v1'));
+      const states=cleanStates(c.states);
+      if (key==='ielts-ch5-v1') {
+        for (const [w,s] of Object.entries(states)) {
+          const ch=canonicalChapter({ch:'ch5',w});
+          if (ch && KEY_RE.test(ch.key)) {
+            const group=out.chapters[ch.key] ||= {states:{}};
+            group.states[w]=s;
+          } else {
+            harvest({items:out.items,resets:{}},ch,{[w]:s});
+          }
+        }
+      } else {
+        const prev=out.chapters[key];
+        out.chapters[key]={states:{...prev?.states,...states}};
+      }
+    }
+    for (const [rk,r] of Object.entries(snap.readings || {})) {
+      requireValue(rk.endsWith('-reading') && KEY_RE.test(rk.slice(0,-8)));
+      out.readings[rk]=cleanReading(r);
+    }
+    return out;
+  }
+
+  function exportFullSnapshot() {
+    const store=scanOriginChapters();
+    const stamp=Date.now();
+    return {
+      schema:SCHEMA,exportedAt:stamp,exportedDate:new Date(stamp).toISOString(),
+      weakbook:{version:2,items:store.items,resets:store.resets},...readChapterData()
+    };
+  }
+  function later(a,b,clock) {
+    if (!a || !b) return a || b;
+    const order=cmp(clock(a),clock(b)) || cmp(ACTIONS.indexOf(a.last),ACTIONS.indexOf(b.last)) ||
+      cmp(JSON.stringify(a),JSON.stringify(b));
+    return order>=0 ? a : b;
+  }
+  function mergeSnapshots(snapshots,fromCloud) {
+    const remotes=snapshots.map(normalizeSnapshot); // validate the entire batch first
+    const store=scanOriginChapters();
+    const {chapters,readings}=readChapterData();
+    const keys=new Set(Object.keys(store.resets));
+    const merged=new Set(), chapterIds=new Set();
+    for (const remote of remotes) {
+      for (const [id,it] of Object.entries(remote.items)) {
+        store.items[id]=joinItems(store.items[id],it);
+        merged.add(id);
+      }
+      for (const [key,t] of Object.entries(remote.resets)) {
+        store.resets[key]=Math.max(store.resets[key] || 0,t);
+        keys.add(key);
+      }
+      for (const [key,obj] of Object.entries(remote.chapters)) {
+        keys.add(key);
+        chapterIds.add(key);
+        const local = chapters[key] ||= {states:{}};
+        for (const [w,s] of Object.entries(obj.states)) {
+          local.states[w]=later(local.states[w],s,x=>x.t || 0);
+        }
+      }
+      for (const [rk,r] of Object.entries(remote.readings)) {
+        keys.add(rk.slice(0,-8));
+        readings[rk]=later(readings[rk],r,readTime);
+      }
+    }
+    let dirty=!fromCloud;
+    const changes={};
+    for (const key of keys) {
+      const cutoff=store.resets[key] ?? -1;
+      const ch=resolveChapter(key);
+      const progress=chapters[key];
+      if (progress) {
+        for (const [word,s] of Object.entries(progress.states)) {
+          if ((s.t || 0)<=cutoff) delete progress.states[word];
+        }
+        dirty=harvest(store,ch,progress.states) || dirty;
+        // Align dates when a cross-device event invalidates a graduation.
+        for (const [w,s] of Object.entries(progress.states)) {
+          const it=store.items[makeId(ch.id,w)];
+          if (it && !it.removed && it.updatedAt===s.t && it.last===s.last && it.due) {
+            s.due=it.due;
+            if (s.last==='ok' && !it.graduated) s.level=1;
+          }
+        }
+        changes[key]=progress;
+      }
+      const rk=key+'-reading';
+      if (readings[rk]) changes[rk]=readTime(readings[rk])<=cutoff ? null : readings[rk];
+    }
+    persist(store,changes,dirty);
+    return {mergedWords:merged.size,mergedChapters:chapterIds.size,stats:getStats(store)};
+  }
+  function mergeFullSnapshot(snap,fromCloud=false) {
+    return mergeSnapshots([snap],fromCloud);
+  }
+  async function transformBytes(data,format,unpack) {
+    const transform=unpack ? new DecompressionStream(format) : new CompressionStream(format);
+    const input=new Response(data).body;
+    const reader=input.pipeThrough(transform).getReader();
+    const chunks=[];
+    let size=0;
+    for (;;) {
+      const {value,done}=await reader.read();
+      if (done) break;
+      size+=value.byteLength;
+      if (size>MAX_BYTES) { await reader.cancel(); throw new Error('解压后数据超过 8 MiB，已停止导入。'); }
+      chunks.push(value);
+    }
+    const bytes=new Uint8Array(size);
+    let pos=0;
+    for (const c of chunks) { bytes.set(c,pos); pos+=c.byteLength; }
+    return bytes;
+  }
   async function generateSyncCode() {
-    var snap = exportFullSnapshot();
-    var json = JSON.stringify(snap);
-    var rawBytes = new TextEncoder().encode(json);
-    if (typeof CompressionStream !== 'undefined') {
-      try {
-        var cs = new CompressionStream('deflate-raw');
-        var writer = cs.writable.getWriter();
-        writer.write(rawBytes);
-        writer.close();
-        var buf = await new Response(cs.readable).arrayBuffer();
-        return 'WBZ1:' + bytesToBase64Url(new Uint8Array(buf));
-      } catch (e) {}
+    const raw=new TextEncoder().encode(JSON.stringify(exportFullSnapshot()));
+    requireValue(raw.length<=MAX_BYTES,'备份过大，请使用 JSON。');
+    if (typeof CompressionStream!=='undefined') {
+      try { return 'WBZ1:'+bytesToBase64Url(await transformBytes(raw,'deflate-raw',false)); }
+      catch (e) { /* Older Safari only implements deflate. */ }
     }
-    return 'WBU1:' + bytesToBase64Url(rawBytes);
+    return 'WBU1:'+bytesToBase64Url(raw);
+  }
+  async function applySyncCode(code) {
+    const text=String(code || '').trim();
+    requireValue(text.length<=MAX_BYTES*1.4,'同步码过大。');
+    if (text.startsWith('{')) return mergeFullSnapshot(JSON.parse(text));
+    requireValue(/^WB[ZU]1:[A-Za-z0-9_-]+$/.test(text),'请粘贴完整的 WBZ1 或 WBU1 同步码。');
+    let bytes=base64UrlToBytes(text.slice(5));
+    if (text.startsWith('WBZ1:')) {
+      requireValue(typeof DecompressionStream!=='undefined','浏览器不支持此压缩格式，请导入 JSON。');
+      bytes=await transformBytes(bytes,'deflate-raw',true);
+    }
+    requireValue(bytes.byteLength<=MAX_BYTES);
+    return mergeFullSnapshot(JSON.parse(new TextDecoder().decode(bytes)));
   }
 
-  async function applySyncCode(codeStr) {
-    var s = String(codeStr || '').trim();
-    if (!s) throw new Error('请输入同步码');
-    var json = '';
-    if (s.indexOf('WBZ1:') === 0) {
-      if (typeof DecompressionStream === 'undefined') throw new Error('当前浏览器不支持压缩同步码，请改用 JSON 文件导入');
-      var bytes = base64UrlToBytes(s.slice(5));
-      var ds = new DecompressionStream('deflate-raw');
-      var writer = ds.writable.getWriter();
-      writer.write(bytes);
-      writer.close();
-      var buf = await new Response(ds.readable).arrayBuffer();
-      json = new TextDecoder().decode(buf);
-    } else if (s.indexOf('WBU1:') === 0) {
-      json = new TextDecoder().decode(base64UrlToBytes(s.slice(5)));
-    } else if (s[0] === '{') {
-      json = s;
-    } else {
-      throw new Error('同步码格式不正确（应以 WBZ1: 开头）');
-    }
-    var snap = JSON.parse(json);
-    return mergeFullSnapshot(snap, false);
+  // Credentials are scoped to one browser session. localStorage carries
+  // connection settings and the last confirmed binding, never a bearer token.
+  const SESSION_KEY='ielts-weakbook-session-v2';
+  const GIST_FILENAME='ielts-zhenjing-cloud-sync.json';
+  const FILE_PREFIX='ielts-weakbook-v2-';
+  const GIST_FILE=/^ielts-weakbook-v2-[A-Za-z0-9_-]{4,64}\.json$/;
+  const URL_RE=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+  const ID_RE=/^[a-zA-Z0-9_-]{1,128}$/;
+  let sessionOnly={}, autoTimer, retryTimer, flight, controller;
+  let retryDelay=2000, lastPull=0, lastFailure='', busy=false, runAgain=false;
+  let setupEnvelope='', unsafeLink=false, configEpoch=0;
+  function sessionGet() {
+    try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || '{}'); }
+    catch (_) { return sessionOnly; }
   }
-
-  // ---------- Cloud Sync Providers (GitHub Gist & Google Sheets Webhook) ----------
+  function sessionPut(value) {
+    sessionOnly = value;
+    try {
+      if (value.binding) sessionStorage.setItem(SESSION_KEY,JSON.stringify(value));
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch (_) { /* Memory only when session storage is blocked. */ }
+  }
   function loadCloudConfig() {
-    try {
-      var o = JSON.parse(localStorage.getItem(WB_CLOUD_KEY) || '{}');
-      return {
-        provider: o.provider || 'none', // 'none' | 'gist' | 'webhook'
-        autoSync: o.autoSync !== false,
-        gistToken: o.gistToken || '',
-        gistId: o.gistId || '',
-        webhookUrl: o.webhookUrl || '',
-        syncKey: o.syncKey || 'default'
-      };
-    } catch (e) {
-      return { provider: 'none', autoSync: true, gistToken: '', gistId: '', webhookUrl: '', syncKey: 'default' };
+    let cfg=localJSON(WB_CLOUD_KEY,{});
+    if (!dict(cfg)) cfg={};
+    const provider=['gist','webhook'].includes(cfg.provider) ? cfg.provider : 'none';
+    if (own(cfg,'gistToken') || own(cfg,'webhookSecret')) {
+      // Retire pre-v2 persistent credentials. Preserve settings for explicit
+      // re-authorization, never start a transfer based on an old link.
+      const binding=newId();
+      sessionPut({});
+      cfg={provider,binding,autoSync:cfg.autoSync!==false,gistId:cfg.gistId || '',
+        webhookUrl:cfg.webhookUrl || '',syncKey:cfg.syncKey || 'default',verify:true};
+      put(WB_CLOUD_KEY,JSON.stringify(cfg));
     }
+    const session=sessionGet() || {};
+    const key=cfg.binding && session.binding===cfg.binding ? session.token || '' : '';
+    return {
+      provider,binding:cfg.binding || '',autoSync:cfg.autoSync!==false,verify:!!cfg.verify,
+      gistId:provider==='gist' ? cfg.gistId || '' : '', gistToken:provider==='gist' ? key : '',
+      webhookUrl:provider==='webhook' ? cfg.webhookUrl || '' : '', syncKey:cfg.syncKey || 'default',
+      webhookSecret:provider==='webhook' ? key : ''
+    };
   }
-
-  function saveCloudConfig(cfg) {
-    try {
-      localStorage.setItem(WB_CLOUD_KEY, JSON.stringify(cfg));
-    } catch (e) {}
-  }
-
-  var GIST_FILENAME = 'ielts-zhenjing-cloud-sync.json';
-  var syncInFlight = false;
-  var autoSyncTimer = null;
-  var pendingCloudPush = false;
-  var lastAutoPullAt = 0;
-
-  function notifyPageSynced() {
-    updateBadges();
-    if (typeof global.load === 'function' && typeof global.refreshStats === 'function') {
-      try { global.load(); global.refreshStats(); } catch (e) {}
-    }
-    if (typeof global.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
-      try { global.dispatchEvent(new CustomEvent('wb:synced', { detail: getStats() })); } catch (e) {}
-    }
-  }
-
-  function isCloudReady(cfg) {
-    cfg = cfg || loadCloudConfig();
-    if (!cfg || cfg.provider === 'none') return false;
-    if (cfg.provider === 'gist') return !!(cfg.gistToken && cfg.gistId);
-    if (cfg.provider === 'webhook') return !!cfg.webhookUrl;
+  function isCloudReady(cfg=loadCloudConfig()) {
+    if (cfg.verify) return false;
+    if (cfg.provider==='gist') return Boolean(cfg.gistToken && ID_RE.test(cfg.gistId));
+    if (cfg.provider==='webhook') return URL_RE.test(cfg.webhookUrl) &&
+      /^[A-Za-z0-9_-]{1,48}$/.test(cfg.syncKey) && (cfg.webhookSecret || '').length >= 24;
     return false;
   }
-
-  function generatePairingLink() {
-    var cfg = loadCloudConfig();
-    if (!isCloudReady(cfg)) throw new Error('请先在本机完成首次云端连接，再生成另一台设备的一键配对链接');
-    var payload = {
-      p: cfg.provider,
-      gt: cfg.gistToken || '',
-      gi: cfg.gistId || '',
-      wu: cfg.webhookUrl || '',
-      sk: cfg.syncKey || 'default'
+  function cancelPending() {
+    clearTimeout(autoTimer);
+    clearTimeout(retryTimer);
+    runAgain=false;
+    if (controller) controller.abort();
+  }
+  function saveCloudConfig(cfg) {
+    const prior=loadCloudConfig();
+    const provider=cfg.provider || 'none';
+    const next={
+      provider,autoSync:cfg.autoSync!==false,
+      gistId:provider==='gist' ? String(cfg.gistId || '').trim() : '',
+      webhookUrl:provider==='webhook' ? String(cfg.webhookUrl || '').trim() : '',
+      syncKey:provider==='webhook' ? String(cfg.syncKey || 'default').trim() : 'default'
     };
-    var b64 = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
-    var base = 'https://tabi-shiori.github.io/ielts-reading/review/';
-    if (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin)) {
-      var path = window.location.pathname;
-      var rootIdx = path.indexOf('/ielts-reading/');
-      if (rootIdx >= 0) base = window.location.origin + path.slice(0, rootIdx + 15) + 'review/';
+    const token=String(provider==='gist' ? cfg.gistToken || '' : cfg.webhookSecret || '').trim();
+    const same=provider===prior.provider && next.gistId===prior.gistId &&
+      next.webhookUrl===prior.webhookUrl && next.syncKey===prior.syncKey;
+    next.binding=same && prior.binding ? prior.binding : newId();
+    next.verify=!!cfg.verify;
+    cancelPending();
+    configEpoch++;
+    unsafeLink=false;
+    setupEnvelope='';
+    put(WB_CLOUD_KEY,JSON.stringify(next));
+    sessionPut(provider==='none' ? {} : {binding:next.binding,token});
+    lastPull=0;
+    lastFailure='';
+    statusChanged();
+    if (next.autoSync && isCloudReady() && loadStore().dirty) armSync();
+  }
+  function status() {
+    const cfg=loadCloudConfig(), store=loadStore();
+    const ready=isCloudReady(cfg);
+    const dirty=!!store.dirty;
+    const last=cfg.binding && cfg.binding===store.confirmedBinding ? store.lastCloudSyncAt : 0;
+    let label='仅本机保存';
+    if (cfg.provider!=='none') {
+      if (!ready) label='待重新授权';
+      else if (!online()) label=dirty ? '离线 · 待上传' : '离线';
+      else if (lastFailure) label=dirty ? '上传未完成' : '同步失败';
+      else if (busy) label='同步中';
+      else if (!cfg.autoSync) label=dirty ? '已暂停 · 待上传' : '自动同步已暂停';
+      else if (dirty) label='待上传';
+      else label=last ? '已同步' : lastPull ? '已拉取' : '待连接';
     }
-    return base + '#wbpair=' + b64;
+    return {provider:cfg.provider,ready,autoSync:cfg.autoSync,dirty,busy,label,lastPull,lastPush:last || 0,error:lastFailure};
+  }
+  function statusChanged() {
+    if (typeof global.dispatchEvent==='function') emit('wb:status',status());
+  }
+  function notifyPageSynced() {
+    updateBadges();
+    if (typeof global.load==='function' && typeof global.refreshStats==='function') {
+      global.load(); global.refreshStats();
+    }
+    emit('wb:synced',getStats(loadStore()));
   }
 
-  function checkCloudPairingHash() {
-    if (typeof window === 'undefined' || !window.location || !window.location.hash) return false;
-    var m = window.location.hash.match(/[#&]wbpair=([A-Za-z0-9_-]+)/);
-    if (!m) return false;
+  // A short-lived AES-GCM envelope shares the destination, never credentials.
+  // The randomly generated key is displayed separately, not appended to the URL.
+  async function generatePairingLink() {
+    const cfg=loadCloudConfig();
+    requireValue(isCloudReady(cfg),'请先在本机连接云端。');
+    requireValue(global.crypto && crypto.subtle,'请在 HTTPS 页面生成配对链接。');
+    const details=cfg.provider==='gist' ? {provider:'gist',gistId:cfg.gistId} :
+      {provider:'webhook',webhookUrl:cfg.webhookUrl,syncKey:cfg.syncKey};
+    details.expires=Date.now()+10*60000;
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    const aes=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt']);
+    const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,new TextEncoder().encode(JSON.stringify(details)));
+    const root=new URL('./',global.location.href);
+    if (!root.pathname.endsWith('/review/')) root.pathname=root.pathname.replace(/(?:ch\d+[a-z]?\/)?$/,'review/');
+    const envelope=bytesToBase64Url(iv)+'.'+bytesToBase64Url(new Uint8Array(encrypted));
+    return {url:root.href+'#wbsetup='+envelope,code:bytesToBase64Url(bytes),expires:details.expires};
+  }
+  function readPairingLink() {
+    const loc=global.location;
+    if (!loc || !loc.hash) return;
+    const m=loc.hash.match(/(?:#|&)(wbpair|wbsetup)=([^&]*)/);
+    if (!m) return;
+    if (global.history) global.history.replaceState(null,'',loc.pathname+loc.search);
+    unsafeLink=m[1]==='wbpair';
+    if (!unsafeLink && m[2].length<=4096 && /^[\w-]+\.[\w-]+$/.test(m[2])) setupEnvelope=m[2];
+    emit('wb:setup',{legacy:unsafeLink,available:!!setupEnvelope});
+  }
+  async function openPairing(code) {
     try {
-      var json = new TextDecoder().decode(base64UrlToBytes(m[1]));
-      var p = JSON.parse(json);
-      if (!p || !p.p) return false;
-      var cfg = {
-        provider: p.p,
-        autoSync: true,
-        gistToken: p.gt || '',
-        gistId: p.gi || '',
-        webhookUrl: p.wu || '',
-        syncKey: p.sk || 'default'
-      };
-      saveCloudConfig(cfg);
-      if (window.history && window.history.replaceState) {
-        var cleanHash = window.location.hash.replace(/([#&])wbpair=[A-Za-z0-9_-]+&?/, '$1').replace(/^[#&]+$/, '');
-        window.history.replaceState(null, '', window.location.pathname + window.location.search + cleanHash);
-      }
-      cloudSyncNow('both').then(function () {
-        notifyPageSynced();
-        if (typeof global.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
-          global.dispatchEvent(new CustomEvent('wb:paired', { detail: cfg }));
-        }
-      }).catch(function () {});
-      return true;
+      const [iv,cipher]=setupEnvelope.split('.').map(base64UrlToBytes);
+      const key=await crypto.subtle.importKey('raw',base64UrlToBytes(code.trim()),'AES-GCM',false,['decrypt']);
+      const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,cipher);
+      const p=JSON.parse(new TextDecoder().decode(plain));
+      requireValue(Number.isFinite(p.expires) && p.expires>Date.now() && p.expires<=Date.now()+660000);
+      requireValue((p.provider==='gist' && ID_RE.test(p.gistId)) ||
+        (p.provider==='webhook' && URL_RE.test(p.webhookUrl) && /^[A-Za-z0-9_-]{1,48}$/.test(p.syncKey)));
+      setupEnvelope='';
+      return p;
+    } catch (_) { throw new Error('配对码不匹配或链接已过期。请从原设备重新生成。'); }
+  }
+
+  async function request(url, options, label) {
+    const abort=typeof AbortController==='function' ? new AbortController() : null;
+    controller=abort;
+    const timer=setTimeout(()=>{ if (abort) abort.abort(); },30000);
+    try {
+      const res=await fetch(url,{cache:'no-store',referrerPolicy:'no-referrer',credentials:'omit',
+        ...options,...(abort ? {signal:abort.signal} : {})});
+      if (!res.ok) throw new Error(label+'失败（HTTP '+res.status+'）。请检查授权与网络。');
+      return await res.json();
     } catch (e) {
-      return false;
-    }
-  }
-
-  async function gistCreate(token) {
-    if (!token) throw new Error('请先粘贴 GitHub 云同步密钥（仅勾选 gist 权限即可）');
-    // Check if an existing IELTS Zhenjing sync gist already exists on this account so devices auto-discover!
-    var trimmed = token.trim();
-    var headers = {
-      'Accept': 'application/vnd.github+json',
-      'Authorization': 'Bearer ' + trimmed
-    };
-    try {
-      var listRes = await fetch('https://api.github.com/gists?per_page=30', { method: 'GET', headers: headers, cache: 'no-store' });
-      if (listRes.ok) {
-        var listData = await listRes.json();
-        if (Array.isArray(listData)) {
-          for (var i = 0; i < listData.length; i++) {
-            var g = listData[i];
-            if (g && g.files && g.files[GIST_FILENAME]) {
-              // Found existing cloud weakbook! Connect & bidirectional merge automatically!
-              var cfgFound = loadCloudConfig();
-              cfgFound.provider = 'gist';
-              cfgFound.autoSync = true;
-              cfgFound.gistToken = trimmed;
-              cfgFound.gistId = g.id;
-              saveCloudConfig(cfgFound);
-              await cloudSyncNow('both');
-              notifyPageSynced();
-              return { gistId: g.id, htmlUrl: g.html_url, reusedExisting: true };
-            }
-          }
-        }
-      }
-    } catch (e) {}
-
-    var snap = exportFullSnapshot();
-    var files = {};
-    files[GIST_FILENAME] = { content: JSON.stringify(snap, null, 2) };
-    var res = await fetch('https://api.github.com/gists', {
-      method: 'POST',
-      headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
-      body: JSON.stringify({
-        description: '《雅思词汇真经》薄弱词与全站学习进度私有云同步库 (IELTS Zhenjing Cloud Weakbook)',
-        public: false,
-        files: files
-      })
-    });
-    if (!res.ok) {
-      var errTxt = await res.text();
-      throw new Error('开启云同步失败（HTTP ' + res.status + '）：请确认密钥有效且已勾选 Gist 权限。' + (errTxt ? ' ' + errTxt.slice(0, 100) : ''));
-    }
-    var data = await res.json();
-    var cfg = loadCloudConfig();
-    cfg.provider = 'gist';
-    cfg.autoSync = true;
-    cfg.gistToken = trimmed;
-    cfg.gistId = data.id;
-    saveCloudConfig(cfg);
-
-    var store = loadStore();
-    store.lastCloudSyncAt = Date.now();
-    saveStore(store, true);
-    notifyPageSynced();
-    return { gistId: data.id, htmlUrl: data.html_url, reusedExisting: false };
-  }
-
-  async function cloudSyncNow(mode, opts) {
-    // mode: 'both' (pull -> merge -> push), 'pull', 'push'
-    mode = mode || 'both';
-    opts = opts || {};
-    var cfg = loadCloudConfig();
-    if (!isCloudReady(cfg)) throw new Error('尚未配置云端同步通道');
-    if (syncInFlight) return { busy: true };
-    syncInFlight = true;
-
-    try {
-      var mergeRes = null;
-      if (cfg.provider === 'gist') {
-        var headers = {
-          'Accept': 'application/vnd.github+json',
-          'Authorization': 'Bearer ' + cfg.gistToken.trim()
-        };
-        if (mode === 'both' || mode === 'pull') {
-          var getRes = await fetch('https://api.github.com/gists/' + encodeURIComponent(cfg.gistId.trim()), {
-            method: 'GET',
-            headers: headers,
-            cache: 'no-store'
-          });
-          if (!getRes.ok) throw new Error('拉取云端 Gist 失败（HTTP ' + getRes.status + '）');
-          var gData = await getRes.json();
-          var fObj = gData.files && (gData.files[GIST_FILENAME] || gData.files[Object.keys(gData.files)[0]]);
-          if (fObj && fObj.content) {
-            var remoteSnap = JSON.parse(fObj.content);
-            mergeRes = mergeFullSnapshot(remoteSnap, true);
-          }
-          lastAutoPullAt = Date.now();
-        }
-        if (mode === 'both' || mode === 'push') {
-          var snapToPush = exportFullSnapshot();
-          var files = {};
-          files[GIST_FILENAME] = { content: JSON.stringify(snapToPush) };
-          var bodyStr = JSON.stringify({ files: files });
-          var useKeepalive = !!opts.keepalive && bodyStr.length < 55000;
-          var patchRes = await fetch('https://api.github.com/gists/' + encodeURIComponent(cfg.gistId.trim()), {
-            method: 'PATCH',
-            headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
-            body: bodyStr,
-            keepalive: useKeepalive
-          });
-          if (!patchRes.ok) throw new Error('推送至云端 Gist 失败（HTTP ' + patchRes.status + '）');
-          pendingCloudPush = false;
-          var st = loadStore();
-          st.lastCloudSyncAt = Date.now();
-          saveStore(st, true);
-        }
-      } else if (cfg.provider === 'webhook') {
-        var url = cfg.webhookUrl.trim();
-        var sk = encodeURIComponent(cfg.syncKey || 'default');
-        if (mode === 'both' || mode === 'pull') {
-          var r1 = await fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'action=pull&key=' + sk, { method: 'GET', cache: 'no-store' });
-          if (!r1.ok) throw new Error('拉取云表格数据失败（HTTP ' + r1.status + '）');
-          var d1 = await r1.json();
-          if (d1 && d1.snapshot) {
-            mergeRes = mergeFullSnapshot(d1.snapshot, true);
-          }
-          lastAutoPullAt = Date.now();
-        }
-        if (mode === 'both' || mode === 'push') {
-          var snapW = exportFullSnapshot();
-          var wBody = JSON.stringify({ action: 'push', key: cfg.syncKey || 'default', snapshot: snapW });
-          var r2 = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: wBody,
-            keepalive: !!opts.keepalive && wBody.length < 55000
-          });
-          if (!r2.ok) throw new Error('推送至云表格失败（HTTP ' + r2.status + '）');
-          pendingCloudPush = false;
-          var st2 = loadStore();
-          st2.lastCloudSyncAt = Date.now();
-          saveStore(st2, true);
-        }
-      }
-      if (mergeRes) notifyPageSynced();
-      return { ok: true, merged: mergeRes, syncedAt: Date.now(), stats: getStats() };
+      if (String(e.message).startsWith(label)) throw e;
+      throw new Error(label+'失败，连接超时、离线或服务没有返回有效 JSON。');
     } finally {
-      syncInFlight = false;
+      clearTimeout(timer);
+      if (controller===abort) controller=null;
     }
   }
+  const gistHeaders = token => ({Accept:'application/vnd.github+json',Authorization:'Bearer '+token});
+  const gistBase='https://api.github.com/gists';
+  function gistURL(cfg) {
+    requireValue(ID_RE.test(cfg.gistId),'云库 ID 格式不正确。');
+    return gistBase+'/'+encodeURIComponent(cfg.gistId);
+  }
+  function current(cfg) {
+    const active=loadCloudConfig();
+    requireValue(active.binding===cfg.binding && active.autoSync===cfg.autoSync &&
+      active.gistToken===cfg.gistToken && active.webhookSecret===cfg.webhookSecret,'同步设置已变更，本次操作已停止。');
+  }
 
+  // Gist PATCH updates the named files. A browser writes its own slot and
+  // never deletes another device's slot or the original v1 file.
+  const PART_SIZE=680000;
+  async function gistFiles(snap, writer, writeId) {
+    const name=FILE_PREFIX+writer+'.json';
+    const json=JSON.stringify({...snap,writeId});
+    const raw=new TextEncoder().encode(json);
+    requireValue(raw.byteLength<=MAX_BYTES,'进度超过 8 MiB，请先导出备份。');
+    if (raw.byteLength<=PART_SIZE) return {[name]:{content:json}};
+    let payload=raw, encoding='plain';
+    if (typeof CompressionStream!=='undefined' && typeof DecompressionStream!=='undefined') {
+      try {
+        payload=await transformBytes(raw,'gzip',false);
+        encoding='gzip';
+      } catch (_) { /* Uncompressed parts remain valid. */ }
+    }
+    const encoded=bytesToBase64Url(payload);
+    const parts=Math.ceil(encoded.length/PART_SIZE);
+    const files={[name]:{content:JSON.stringify({schema:'ielts-parts-v2',writeId,encoding,parts})}};
+    for (let i=0;i<parts;i++) {
+      files[name+'.part'+i]={content:writeId+'.'+encoded.slice(i*PART_SIZE,(i+1)*PART_SIZE)};
+    }
+    return files;
+  }
+  async function fileContent(file) {
+    requireValue(file,'云端分片缺失，已停止写入。');
+    if (!file.truncated) {
+      requireValue(typeof file.content==='string' && file.content.length<=MAX_BYTES,'无法读取完整云端文件。');
+      return file.content;
+    }
+    // GitHub may truncate a legacy pretty-printed file. Never forward a PAT.
+    const url=new URL(file.raw_url);
+    requireValue(url.origin==='https://gist.githubusercontent.com' && !url.username && !url.password &&
+      (!file.size || file.size<=MAX_BYTES),'云端大文件地址或大小异常。');
+    const raw=await fetch(url.href,{method:'GET',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
+      redirect:'error',...(typeof AbortSignal!=='undefined' && AbortSignal.timeout ? {signal:AbortSignal.timeout(30000)} : {})});
+    requireValue(raw.ok,'云端文件不完整，请从原设备导出 JSON。');
+    const content=await raw.text();
+    requireValue(content.length<=MAX_BYTES);
+    return content;
+  }
+  function parseCloud(text) {
+    try { return JSON.parse(text); }
+    catch (_) { throw new Error('远端内容不完整或无法解析，已保留原库并停止上传。'); }
+  }
+  async function decodeGist(files, name) {
+    const data=parseCloud(await fileContent(files[name]));
+    if (data.schema!=='ielts-parts-v2') return data;
+    requireValue(Number.isInteger(data.parts) && data.parts>0 && data.parts<=18 && validWriter(data.writeId));
+    let payload='';
+    for (let i=0;i<data.parts;i++) {
+      const content=await fileContent(files[name+'.part'+i]);
+      requireValue(content.startsWith(data.writeId+'.'),'云端分片版本不一致，请稍后重试。');
+      payload+=content.slice(data.writeId.length+1);
+    }
+    let bytes=base64UrlToBytes(payload);
+    if (data.encoding==='gzip') {
+      requireValue(typeof DecompressionStream!=='undefined','此云库使用了压缩，请升级浏览器后重试。');
+      bytes=await transformBytes(bytes,'gzip',true);
+    } else requireValue(data.encoding==='plain');
+    requireValue(bytes.byteLength<=MAX_BYTES);
+    const snap=parseCloud(new TextDecoder().decode(bytes));
+    requireValue(snap.writeId===data.writeId,'云端分片版本不一致。');
+    return snap;
+  }
+  function requirePrivate(g) {
+    requireValue(g && g.public===false && dict(g.files) && !g.truncated,'请使用完整的非公开学习 Gist。');
+    const names=Object.keys(g.files).filter(k=>k===GIST_FILENAME || GIST_FILE.test(k));
+    requireValue(names.length>0 && names.length<=80,'没有找到可识别的学习进度文件，已停止写入。');
+    return names;
+  }
+  async function readGist(cfg) {
+    const g=await request(gistURL(cfg),{method:'GET',headers:gistHeaders(cfg.gistToken)},'读取 Gist');
+    const names=requirePrivate(g).sort();
+    const snapshots=[];
+    for (const name of names) snapshots.push(await decodeGist(g.files,name));
+    return {snapshots};
+  }
+  function verifyWrite(g,files) {
+    requirePrivate(g);
+    for (const [name,file] of Object.entries(files)) {
+      requireValue(g.files[name] && g.files[name].content===file.content,'云库尚未确认完整写入，将保留待上传记录。');
+    }
+  }
+  async function writeGist(cfg,snap) {
+    const files=await gistFiles(snap,deviceId(),newId());
+    current(cfg);
+    const g=await request(gistURL(cfg),{
+      method:'PATCH', headers:{...gistHeaders(cfg.gistToken),'Content-Type':'application/json'},
+      body:JSON.stringify({files})
+    },'写入 Gist');
+    verifyWrite(g,files);
+  }
+  async function discoverGist(token) {
+    requireValue(token && token.trim(),'请先输入本设备的 GitHub 令牌。');
+    const hits=[];
+    for (let page=1;page<=20;page++) {
+      const list=await request(gistBase+'?per_page=100&page='+page,{method:'GET',headers:gistHeaders(token)},'查找已有云库');
+      requireValue(Array.isArray(list));
+      for (const g of list) {
+        if (g.files && Object.keys(g.files).some(name=>name===GIST_FILENAME || GIST_FILE.test(name))) {
+          requirePrivate(g);
+          hits.push(g.id);
+        }
+      }
+      requireValue(hits.length<=1,'找到多个学习云库，请手动指定要连接的 Gist ID。');
+      if (list.length<100) return hits[0] || '';
+    }
+    throw new Error('云库过多，请手动指定 Gist ID。');
+  }
+
+  // Apps Script uses a locked revision check. An HTTP 200 by itself is
+  // insufficient. Only a matching receipt commits the local generation.
+  async function sheets(cfg,body) {
+    requireValue(URL_RE.test(cfg.webhookUrl),'请使用 Google Apps Script 正式部署地址。');
+    const result=await request(cfg.webhookUrl,{
+      method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({...body,protocol:2,key:cfg.syncKey,access:cfg.webhookSecret})
+    },'访问 Google 表格');
+    requireValue(result && result.protocol===2,'请先更新表格脚本并部署新版本。');
+    if (result.conflict) return result;
+    requireValue(result.ok===true && Number.isSafeInteger(result.revision) && result.revision>=0,
+      '表格未确认操作，请核对授权、脚本版本和表格容量。');
+    return result;
+  }
+  async function pullRemote(cfg) {
+    if (cfg.provider==='gist') return readGist(cfg);
+    // A v1 doPost accepts any body as a write. Probe read-only first.
+    const probe=await request(cfg.webhookUrl+'?action=capabilities&key=__wb2_probe__',{method:'GET'},'检查表格脚本');
+    requireValue(probe && probe.protocol===2 && probe.capabilities===true,'请先安装并重新部署 v2 表格脚本。旧表格没有被改动。');
+    const data=await sheets(cfg,{action:'pull'});
+    requireValue(!data.conflict && own(data,'snapshot') && (data.snapshot!==null || data.revision===0),
+      '云端未返回完整表格快照，已停止上传。');
+    return {snapshots:data.snapshot ? [data.snapshot] : [], revision:data.revision};
+  }
+
+  function acknowledge(cfg,generation) {
+    current(cfg);
+    const store=loadStore();
+    store.lastCloudSyncAt=Date.now();
+    store.confirmedBinding=cfg.binding;
+    if (store.dirty===generation) store.dirty='';
+    persist(store,{},false);
+    lastFailure='';
+    retryDelay=2000;
+    clearTimeout(retryTimer);
+  }
+  async function syncOnce(cfg,write,initial) {
+    for (let attempt=0;attempt<4;attempt++) {
+      current(cfg);
+      const remote=initial || await pullRemote(cfg);
+      initial=null;
+      current(cfg);
+      const merged=mergeSnapshots(remote.snapshots,true);
+      lastPull=Date.now();
+      notifyPageSynced();
+      if (!write) return {ok:true,merged,uploaded:false};
+      const generation=scanOriginChapters().dirty;
+      const snap=exportFullSnapshot();
+      if (cfg.provider==='gist') {
+        await writeGist(cfg,snap);
+      } else {
+        const writeId=newId();
+        const ack=await sheets(cfg,{action:'push',revision:remote.revision,writeId,snapshot:snap});
+        if (ack.conflict) continue;
+        requireValue(ack.revision===remote.revision+1 && ack.writeId===writeId,'云表格写入版本未确认。');
+      }
+      acknowledge(cfg,generation);
+      return {ok:true,merged,uploaded:true};
+    }
+    throw new Error('其他设备正在写入，已保留本次更改，稍后重试。');
+  }
+
+  function online() {
+    return !global.navigator || navigator.onLine!==false;
+  }
+  function visible() {
+    return !global.document || document.visibilityState!=='hidden';
+  }
+  function armSync() {
+    statusChanged();
+    clearTimeout(autoTimer);
+    const cfg=loadCloudConfig();
+    if (!isCloudReady(cfg) || !cfg.autoSync || !online() || !visible()) return;
+    autoTimer=setTimeout(()=>autoSync(false),1200);
+  }
   function scheduleAutoCloudSync() {
-    var cfg = loadCloudConfig();
-    if (!isCloudReady(cfg) || !cfg.autoSync) return;
-    pendingCloudPush = true;
-    clearTimeout(autoSyncTimer);
-    autoSyncTimer = setTimeout(function () {
-      cloudSyncNow('both').catch(function () {});
-    }, 1200);
+    persist(loadStore(),{},true);
+  }
+  function autoSync(force) {
+    const cfg=loadCloudConfig();
+    if (!isCloudReady(cfg) || !cfg.autoSync || !online() || !visible() || flight || setupEnvelope || unsafeLink) return;
+    const dirty=loadStore().dirty;
+    if (!dirty && !force && Date.now()-lastPull<15000) return;
+    cloudSyncNow(dirty ? 'both' : 'pull').catch(()=>{});
+  }
+  function retryLater() {
+    const cfg=loadCloudConfig();
+    if (!isCloudReady(cfg) || !cfg.autoSync || !online() || !visible()) return;
+    clearTimeout(retryTimer);
+    retryTimer=setTimeout(()=>autoSync(true),retryDelay);
+    retryDelay=Math.min(retryDelay*2,120000);
+  }
+  // Serialize same-origin writers while network requests are pending. Every
+  // write, including a manual one, first reads and merges the remote ledger.
+  function exclusive(job) {
+    if (flight) return Promise.reject(new Error('正在同步，请在完成后再更换云库。'));
+    const epoch=configEpoch;
+    clearTimeout(autoTimer);
+    clearTimeout(retryTimer);
+    busy=true;
+    lastFailure='';
+    runAgain=false;
+    const run=()=>{
+      requireValue(configEpoch===epoch,'同步设置已更改。');
+      return job();
+    };
+    flight=Promise.resolve().then(()=>global.navigator && navigator.locks ?
+      navigator.locks.request('ielts-weakbook-cloud',run) : run()
+    ).then(result=>{
+      lastFailure='';
+      retryDelay=2000;
+      return result;
+    }).catch(e=>{
+      if (epoch===configEpoch || e.bound===configEpoch) lastFailure=e.message || '同步失败';
+      throw e;
+    }).finally(()=>{
+      flight=null;
+      busy=false;
+      runAgain=false;
+      if (lastFailure) retryLater();
+      else if (loadStore().dirty) armSync();
+      statusChanged();
+    });
+    statusChanged();
+    return flight;
+  }
+  async function syncLoop(cfg,write,initial) {
+    let result;
+    for (let pass=0;pass<3;pass++) {
+      write=write || runAgain;
+      runAgain=false;
+      result=await syncOnce(cfg,write,initial);
+      initial=null;
+      if (!runAgain && !(write && cfg.autoSync && loadStore().dirty)) break;
+      write=true;
+    }
+    return result;
+  }
+  async function cloudSyncNow(mode='both') {
+    const cfg=loadCloudConfig();
+    requireValue(isCloudReady(cfg),'请先连接云端并授权。');
+    if (flight) {
+      if (mode!=='pull') runAgain=true;
+      return flight;
+    }
+    return exclusive(()=>syncLoop(cfg,mode!=='pull'));
+  }
+  async function authorize(candidate) {
+    requireValue(isCloudReady(candidate),'请检查连接地址、库名和本机凭据。');
+    const epoch=configEpoch;
+    const initial=await pullRemote(candidate);
+    initial.snapshots.forEach(normalizeSnapshot);
+    requireValue(epoch===configEpoch,'连接设置已变更。');
+    saveCloudConfig(candidate);
+    const cfg=loadCloudConfig();
+    const authorizedEpoch=configEpoch;
+    try { return await syncLoop(cfg,true,initial); }
+    catch (e) { e.bound=authorizedEpoch; throw e; }
+  }
+  async function connectCloud(candidate) {
+    return exclusive(()=>authorize(candidate));
+  }
+  async function gistCreate(token,confirmCreate,autoSync=true) {
+    return exclusive(async ()=>{
+      const epoch=configEpoch;
+      const id=await discoverGist(token);
+      const cfg={provider:'gist',gistToken:token,gistId:id,autoSync};
+      if (id) return authorize(cfg);
+      requireValue(typeof confirmCreate==='function' && await confirmCreate(),
+        '未新建云库，原有进度未改动。');
+      requireValue(epoch===configEpoch,'同步设置已更改。');
+      const generation=scanOriginChapters().dirty;
+      const snap=exportFullSnapshot();
+      const files=await gistFiles(snap,deviceId(),newId());
+      requireValue(epoch===configEpoch,'同步设置已更改。');
+      const created=await request(gistBase,{
+        method:'POST',headers:{...gistHeaders(token),'Content-Type':'application/json'},
+        body:JSON.stringify({public:false,description:'IELTS vocabulary progress',files})
+      },'创建 Gist');
+      verifyWrite(created,files);
+      requireValue(epoch===configEpoch && created.id && ID_RE.test(created.id),'无法确认新云库 ID，请重新查找。');
+      saveCloudConfig({...cfg,gistId:created.id});
+      acknowledge(loadCloudConfig(),generation);
+      return {ok:true,uploaded:true,created:true};
+    });
   }
 
-  function flushPendingCloudSync() {
-    if (!pendingCloudPush) return;
-    var cfg = loadCloudConfig();
-    if (!isCloudReady(cfg) || !cfg.autoSync) return;
-    clearTimeout(autoSyncTimer);
-    cloudSyncNow('push', { keepalive: true }).catch(function () {});
-  }
-
-  function autoPullFromCloudIfReady(force) {
-    var cfg = loadCloudConfig();
-    if (!isCloudReady(cfg) || !cfg.autoSync) return;
-    if (!force && (Date.now() - lastAutoPullAt < 15000)) return;
-    cloudSyncNow(pendingCloudPush ? 'both' : 'pull').catch(function () {});
-  }
 
   function getDynamicMetaCache() {
     try { return JSON.parse(localStorage.getItem(WB_DYNMETA_KEY) || '{}'); } catch (e) { return {}; }
@@ -1154,7 +1644,8 @@
     if (typeof window === 'undefined' || !window.location || !window.location.hash) return;
     var m = window.location.hash.match(/[#&]word=([^&]+)/);
     if (!m) return;
-    var targetWord = decodeURIComponent(m[1]);
+    var targetWord;
+    try { targetWord = decodeURIComponent(m[1]); } catch (e) { return; }
     setTimeout(function () {
       if (typeof global.jumpToWord === 'function') {
         global.jumpToWord(targetWord);
@@ -1164,65 +1655,57 @@
     }, 180);
   }
 
+
   function bootLifecycle() {
-    var pairedNow = checkCloudPairingHash();
+    readPairingLink();
+    // Also retire credentials on pages that only render a chapter badge.
+    loadCloudConfig();
     scanOriginChapters();
     updateBadges();
     checkChapterDeepLink();
-    if (!pairedNow) {
-      autoPullFromCloudIfReady(true);
+    statusChanged();
+    if (!setupEnvelope && !unsafeLink) autoSync(true);
+    function suspend() {
+      // A hidden tab cannot safely complete a read/merge/write transaction.
+      // Its local generation will be retried on the next visible page.
+      clearTimeout(autoTimer);
+      clearTimeout(retryTimer);
     }
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'hidden') {
-        flushPendingCloudSync();
-      } else if (document.visibilityState === 'visible') {
-        autoPullFromCloudIfReady(false);
+    document.addEventListener('visibilitychange',()=>visible() ? autoSync(false) : suspend());
+    global.addEventListener('pagehide',suspend);
+    global.addEventListener('pageshow',()=>autoSync(false));
+    global.addEventListener('online',()=>autoSync(true));
+    global.addEventListener('offline',()=>{suspend();statusChanged();});
+    global.addEventListener('focus',()=>autoSync(false));
+    global.addEventListener('storage',event=>{
+      const key=event.key;
+      if (key===WB_CLOUD_KEY) {
+        configEpoch++;
+        cancelPending();
+        lastFailure='';
+        lastPull=0;
+        statusChanged();
+      }
+      if (key===WB_KEY || KEY_RE.test(key) || (key && key.endsWith('-reading'))) {
+        if (key!==WB_KEY) scanOriginChapters();
+        notifyPageSynced();
+        if (loadStore().dirty) armSync();
+        else statusChanged();
       }
     });
-    if (typeof window !== 'undefined') {
-      window.addEventListener('pagehide', flushPendingCloudSync);
-      window.addEventListener('focus', function () { autoPullFromCloudIfReady(false); });
-    }
-  }
-
-  if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', bootLifecycle);
-    } else {
-      bootLifecycle();
-    }
   }
 
   global.IELTSWeakbook = {
-    WB_KEY: WB_KEY,
-    KNOWN_CHAPTERS: KNOWN_CHAPTERS,
-    resolveChapter: resolveChapter,
-    chapterHref: chapterHref,
-    makeId: makeId,
-    loadStore: loadStore,
-    saveStore: saveStore,
-    scanOriginChapters: scanOriginChapters,
-    record: record,
-    getStats: getStats,
-    getTier: getTier,
-    isLeechEntry: isLeechEntry,
-    isItemDue: isItemDue,
-    requiredStreak: requiredStreak,
-    requiredActive: requiredActive,
-    computeWeakScore: computeWeakScore,
-    dominantErrorType: dominantErrorType,
-    updateBadges: updateBadges,
-    getDynamicMetaCache: getDynamicMetaCache,
-    exportFullSnapshot: exportFullSnapshot,
-    mergeFullSnapshot: mergeFullSnapshot,
-    generateSyncCode: generateSyncCode,
-    applySyncCode: applySyncCode,
-    loadCloudConfig: loadCloudConfig,
-    saveCloudConfig: saveCloudConfig,
-    isCloudReady: isCloudReady,
-    generatePairingLink: generatePairingLink,
-    scheduleAutoCloudSync: scheduleAutoCloudSync,
-    gistCreate: gistCreate,
-    cloudSyncNow: cloudSyncNow
+    WB_KEY, KNOWN_CHAPTERS, resolveChapter, chapterHref, makeId, newId,
+    loadStore, saveStore, scanOriginChapters, record, recordBatch, saveReading, resetChapter,
+    registerChapter, getStats, getTier, isLeechEntry, isItemDue, requiredStreak,
+    requiredActive, computeWeakScore, dominantErrorType, updateBadges, getDynamicMetaCache,
+    exportFullSnapshot, mergeFullSnapshot, getMigrationBackup, generateSyncCode, applySyncCode,
+    loadCloudConfig, saveCloudConfig, isCloudReady, syncStatus:status,
+    generatePairingLink, openPairing, scheduleAutoCloudSync, gistCreate, connectCloud, cloudSyncNow
   };
-})(typeof window !== 'undefined' ? window : globalThis);
+  if (typeof document!=='undefined') {
+    if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',bootLifecycle);
+    else bootLifecycle();
+  }
+})(typeof window!=='undefined' ? window : globalThis);
