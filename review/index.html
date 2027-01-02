@@ -471,7 +471,7 @@ footer{
           <button type="button" data-lt="catalog">➕ 全站词库检索手动加词</button>
         </div>
         <div class="fbar">
-          <select id="lgChapter"><option value="all">全部章节（Ch.5C–Ch.13B）</option></select>
+          <select id="lgChapter"><option value="all">全部章节（Ch.3–Ch.14A）</option></select>
           <select id="lgErr">
             <option value="all">全部错因类型</option>
             <option value="spell">✍️ 拼写产出薄弱</option>
@@ -594,7 +594,7 @@ function doPost(e) {
 
   <footer>
     <span>tabi-shiori / ielts-reading · 薄弱词与顽固错词云端攻坚中心</span>
-    <span id="ftCov">已打通 Ch.5C–Ch.14A 共 16 期（1,327 核心词）及后续全部新章节</span>
+    <span id="ftCov">已打通 Ch.3–Ch.14A 全部 20 期（1,605 核心词）及后续全部新章节</span>
   </footer>
 </div>
 
@@ -603,8 +603,8 @@ function doPost(e) {
 </div>
 <div id="toast"></div>
 
-<script src="../shared/weakbook.js"></script>
 <script src="./catalog.js"></script>
+<script src="../shared/weakbook.js"></script>
 <script>
 (function(){
   'use strict';
@@ -629,6 +629,7 @@ function doPost(e) {
 
   const WORD_META = {};
   const WORDS_BY_CH = {};
+  const WORDS_BY_LEMMA = {};
   const ALL_WORDS = [];
 
   function registerWordMeta(m) {
@@ -636,6 +637,8 @@ function doPost(e) {
     WORD_META[m.id] = m;
     if (!WORDS_BY_CH[m.ch]) WORDS_BY_CH[m.ch] = [];
     WORDS_BY_CH[m.ch].push(m);
+    const lw = String(m.w || '').toLowerCase();
+    if (lw && !WORDS_BY_LEMMA[lw]) WORDS_BY_LEMMA[lw] = m;
     ALL_WORDS.push(m);
   }
   (CAT.words || []).forEach(registerWordMeta);
@@ -648,10 +651,13 @@ function doPost(e) {
     if (WORD_META[id]) return WORD_META[id];
     const dc = WB.getDynamicMetaCache();
     if (dc[id]) { registerWordMeta(dc[id]); return dc[id]; }
+    const rawWord = (fallbackIt && fallbackIt.w) || (String(id || '').split('::')[1] || '');
+    const byLemma = rawWord ? WORDS_BY_LEMMA[rawWord.toLowerCase()] : null;
+    if (byLemma) return byLemma;
     if (fallbackIt) {
       return {
-        id, ch: fallbackIt.ch, w: fallbackIt.w, pos: '', zh: '（请打开原章节同步词义详情）',
-        senses: [['', '（请回原章节刷新词卡缓存）']], page: 0, synonyms: []
+        id, ch: fallbackIt.ch, w: fallbackIt.w, pos: '', zh: '（未收录词条）',
+        senses: [['', '（未收录词条）']], page: 0, synonyms: [], isPlaceholder: true
       };
     }
     return null;
@@ -867,7 +873,7 @@ function doPost(e) {
   function populateLedgerChapters(st) {
     const sel = $('#lgChapter');
     const prev = sel.value || 'all';
-    let html = '<option value="all">全部章节（' + (CAT.totalChapters || 16) + ' 期 · ' + (CAT.totalWords || 1327).toLocaleString() + ' 词）</option>';
+    let html = '<option value="all">全部章节（' + (CAT.totalChapters || 20) + ' 期 · ' + (CAT.totalWords || 1605).toLocaleString() + ' 词）</option>';
     (CAT.chapters || []).forEach(c => {
       const bc = st.byChapter[c.id];
       const tag = bc && (bc.active || bc.graduated) ? ' · 薄弱 ' + bc.active : '';
@@ -1003,7 +1009,7 @@ function doPost(e) {
 
   function getPoolItems(scope) {
     const store = WB.scanOriginChapters();
-    const list = Object.values(store.items).filter(it => it && !it.removed && getMeta(it.id, it));
+    const list = Object.values(store.items).filter(it => { if (!it || it.removed) return false; const m = getMeta(it.id, it); return m && !m.isPlaceholder; });
     let filtered = [];
     if (scope === 'priority') {
       filtered = list.filter(it => !it.graduated && (WB.isLeechEntry(it) || WB.isItemDue(it)));

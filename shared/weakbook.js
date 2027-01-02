@@ -20,6 +20,10 @@
   var WB_DYNMETA_KEY = 'ielts-weakbook-dynmeta-v1';
 
   var KNOWN_CHAPTERS = [
+    { id: 'ch3',   key: 'ielts-ch3-p40-43-mine-v1',    tag: 'Ch.3',   title: '动物保护（后半）', pages: 'p.040–043', extUrl: 'https://tabi-shiori.github.io/ielts-ch3/' },
+    { id: 'ch4',   key: 'ielts-ch4-p46-51-mine-v1',    tag: 'Ch.4',   title: '太空探索',         pages: 'p.046–051', extUrl: 'https://tabi-shiori.github.io/ielts-ch4/' },
+    { id: 'ch5a',  key: 'ielts-ch5-p54-59-mine-v1',    tag: 'Ch.5A',  title: '学校教育（上）',   pages: 'p.054–059', extUrl: 'https://tabi-shiori.github.io/ielts-ch5/' },
+    { id: 'ch5b',  key: 'ielts-ch5-p60-65-mine-v1',    tag: 'Ch.5B',  title: '学校教育（下）',   pages: 'p.060–065', extUrl: 'https://tabi-shiori.github.io/ielts-ch5b/' },
     { id: 'ch5c',  key: 'ielts-ch5-p66-71-mine-v1',    tag: 'Ch.5C',  title: '学校教育（续）',   pages: 'p.066–071', extUrl: 'https://tabi-shiori.github.io/ielts-ch5c/' },
     { id: 'ch5d',  key: 'ielts-ch5-p72-77-mine-v1',    tag: 'Ch.5D',  title: '学校教育（完结）', pages: 'p.072–077', extUrl: 'https://tabi-shiori.github.io/ielts-ch5d/' },
     { id: 'ch5e',  key: 'ielts-ch5-p78-84-mine-v1',    tag: 'Ch.5E',  title: '学校教育（终章）', pages: 'p.078–084', extUrl: 'https://tabi-shiori.github.io/ielts-ch5e/' },
@@ -63,6 +67,9 @@
     var m = String(idOrKey).match(/^ielts-(ch\d+[a-z]?)-p(\d+)-(\d+).*?-v\d+$/i);
     if (m) {
       var cid = m[1].toLowerCase();
+      if (BY_ID[cid] && BY_ID[cid].key !== idOrKey) {
+        cid = cid + '_p' + m[2];
+      }
       var p1 = m[2].padStart(3, '0'), p2 = m[3].padStart(3, '0');
       var dyn = {
         id: cid,
@@ -266,10 +273,81 @@
     } catch (e) {}
   }
 
+  // Auto-heal any legacy unmapped chapter slugs (e.g. ch5::issue -> ch5a::issue) preserving full lapse history
+  function healLegacyItems(store) {
+    if (!store || !store.items) return false;
+    var changed = false;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('ielts-ch5-v1')) {
+        localStorage.removeItem('ielts-ch5-v1');
+      }
+    } catch (e) {}
+
+    Object.keys(store.items).forEach(function (id) {
+      var it = store.items[id];
+      if (!it || !it.w) {
+        delete store.items[id];
+        changed = true;
+        return;
+      }
+      var mappedByKey = it.chKey && BY_KEY[it.chKey] ? BY_KEY[it.chKey] : null;
+      if (BY_ID[it.ch] && (!mappedByKey || mappedByKey.id === it.ch) && makeId(it.ch, it.w) === id) {
+        return;
+      }
+      var targetCh = mappedByKey;
+      if (!targetCh && typeof localStorage !== 'undefined') {
+        for (var i = 0; i < KNOWN_CHAPTERS.length; i++) {
+          var kc = KNOWN_CHAPTERS[i];
+          if (it.ch && kc.id.indexOf(it.ch) !== 0) continue;
+          try {
+            var raw = localStorage.getItem(kc.key);
+            if (!raw) continue;
+            var obj = JSON.parse(raw);
+            if (obj && obj.states && Object.prototype.hasOwnProperty.call(obj.states, it.w)) {
+              targetCh = kc;
+              break;
+            }
+          } catch (e) {}
+        }
+      }
+      if (!targetCh && global.WB_CATALOG && Array.isArray(global.WB_CATALOG.words)) {
+        var wl = String(it.w).toLowerCase();
+        var prefMatch = null, anyMatch = null;
+        for (var j = 0; j < global.WB_CATALOG.words.length; j++) {
+          var cw = global.WB_CATALOG.words[j];
+          if (String(cw.w).toLowerCase() === wl) {
+            if (!anyMatch) anyMatch = cw;
+            if (it.ch && cw.ch.indexOf(it.ch) === 0) { prefMatch = cw; break; }
+          }
+        }
+        var hit = prefMatch || anyMatch;
+        if (hit) targetCh = BY_ID[hit.ch] || resolveChapter(hit.ch);
+      }
+      if (targetCh) {
+        var newId = makeId(targetCh.id, it.w);
+        var migrated = JSON.parse(JSON.stringify(it));
+        migrated.id = newId;
+        migrated.ch = targetCh.id;
+        migrated.chKey = targetCh.key;
+        if (newId !== id) {
+          store.items[newId] = store.items[newId] ? mergeWordItem(store.items[newId], migrated) : migrated;
+          delete store.items[id];
+          changed = true;
+        } else if (it.chKey !== targetCh.key || it.ch !== targetCh.id) {
+          it.ch = targetCh.id;
+          it.chKey = targetCh.key;
+          changed = true;
+        }
+      }
+    });
+    return changed;
+  }
+
   // Zero-config auto-harvest across all same-origin chapter localStorage keys
   function scanOriginChapters(existingStore) {
     var store = existingStore || loadStore();
-    var changed = false;
+    var healed = healLegacyItems(store);
+    var changed = healed;
     var keysToScan = KNOWN_CHAPTERS.map(function (c) { return c.key; });
 
     try {
@@ -328,7 +406,7 @@
             store.items[id].errorTypes.meaning = 1;
             changed = true;
           } else if (!cur.removed && stTime > (cur.chapterSeenT || 0) && stTime > (cur.updatedAt || 0) + 1500) {
-            // New unhooked mistake occurred directly inside a legacy chapter (e.g. Ch.5C-Ch.11)
+            // New unhooked mistake occurred directly inside a legacy chapter (e.g. Ch.3-Ch.11)
             if (s.last === 'no') {
               cur.lapses = (cur.lapses || 0) + 1;
               cur.ease = Math.max(1.30, +((cur.ease || 2.20) - 0.25).toFixed(2));
@@ -352,7 +430,7 @@
     });
 
     if (changed) {
-      saveStore(store, true);
+      saveStore(store, !healed);
     }
     return store;
   }
@@ -697,7 +775,7 @@
     var chapMerged = 0;
     if (remoteSnap.chapters && typeof remoteSnap.chapters === 'object') {
       Object.keys(remoteSnap.chapters).forEach(function (lsKey) {
-        if (!/^ielts-ch/i.test(lsKey)) return;
+        if (!/^ielts-ch/i.test(lsKey) || /^ielts-ch5-v1$/i.test(lsKey)) return;
         var rObj = remoteSnap.chapters[lsKey];
         if (!rObj || typeof rObj.states !== 'object') return;
         var lObj = { states: {} };
@@ -723,7 +801,7 @@
 
     if (remoteSnap.readings && typeof remoteSnap.readings === 'object') {
       Object.keys(remoteSnap.readings).forEach(function (rk) {
-        if (!/^ielts-ch.*-reading$/i.test(rk)) return;
+        if (!/^ielts-ch.*-reading$/i.test(rk) || /^ielts-ch5-v1-reading$/i.test(rk)) return;
         try {
           if (!localStorage.getItem(rk)) {
             localStorage.setItem(rk, JSON.stringify(remoteSnap.readings[rk]));
@@ -732,8 +810,9 @@
       });
     }
 
+    var healedRemote = healLegacyItems(localStore);
     localStore.lastCloudSyncAt = Date.now();
-    saveStore(localStore, !!skipSaveCloud);
+    saveStore(localStore, healedRemote ? false : !!skipSaveCloud);
     scanOriginChapters(localStore);
     return { mergedWords: mergedCount, mergedChapters: chapMerged, stats: getStats(localStore) };
   }

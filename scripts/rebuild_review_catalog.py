@@ -17,7 +17,37 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABI_ROOT = os.path.dirname(REPO_ROOT)
 OUT_PATH = os.path.join(REPO_ROOT, 'review', 'catalog.js')
 
+SCRATCH_DIR = '/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/153a555f-88fa-46c8-8d23-ea23c27d9855/scratch'
+
 EXTERNAL_CHAPTERS = [
+    {
+        'id': 'ch3', 'order': 30, 'tag': 'Ch.3', 'title': '动物保护（后半）', 'pages': 'p.040–043',
+        'url': 'https://tabi-shiori.github.io/ielts-ch3/',
+        'audioBase': '', 'lazyAudioPage': 'https://tabi-shiori.github.io/ielts-ch3/',
+        'disk': os.path.join(SCRATCH_DIR, 'ielts-ch3_index.html'),
+        'isLocal': False,
+    },
+    {
+        'id': 'ch4', 'order': 40, 'tag': 'Ch.4', 'title': '太空探索', 'pages': 'p.046–051',
+        'url': 'https://tabi-shiori.github.io/ielts-ch4/',
+        'audioBase': '', 'lazyAudioPage': 'https://tabi-shiori.github.io/ielts-ch4/',
+        'disk': os.path.join(SCRATCH_DIR, 'ielts-ch4_index.html'),
+        'isLocal': False,
+    },
+    {
+        'id': 'ch5a', 'order': 51, 'tag': 'Ch.5A', 'title': '学校教育（上）', 'pages': 'p.054–059',
+        'url': 'https://tabi-shiori.github.io/ielts-ch5/',
+        'audioBase': '', 'lazyAudioPage': 'https://tabi-shiori.github.io/ielts-ch5/',
+        'disk': os.path.join(SCRATCH_DIR, 'ielts-ch5_index.html'),
+        'isLocal': False,
+    },
+    {
+        'id': 'ch5b', 'order': 52, 'tag': 'Ch.5B', 'title': '学校教育（下）', 'pages': 'p.060–065',
+        'url': 'https://tabi-shiori.github.io/ielts-ch5b/',
+        'audioBase': '', 'lazyAudioPage': 'https://tabi-shiori.github.io/ielts-ch5b/',
+        'disk': os.path.join(SCRATCH_DIR, 'ielts-ch5b_index.html'),
+        'isLocal': False,
+    },
     {
         'id': 'ch5c', 'order': 53, 'tag': 'Ch.5C', 'title': '学校教育（续）', 'pages': 'p.066–071',
         'url': 'https://tabi-shiori.github.io/ielts-ch5c/',
@@ -224,11 +254,26 @@ def parse_chapter_html(spec: dict) -> tuple[dict, list]:
             'audio': resolve_audio_url(audio_map, c.get('full', ''), spec['audioBase']),
         }
 
+    def infer_senses(pos_str: str, zh_str: str) -> list:
+        parts = list(re.finditer(r'(?<![A-Za-z])((?:n|v|vt|vi|adj|adv|prep|conj|pron|num|int)\.(?:/(?:n|v|adj|adv)\.)?)\s*', zh_str))
+        if parts and parts[0].start() == 0:
+            out = []
+            for idx, m_pos in enumerate(parts):
+                p_lbl = m_pos.group(1)
+                seg_end = parts[idx + 1].start() if idx + 1 < len(parts) else len(zh_str)
+                seg_zh = zh_str[m_pos.end():seg_end].strip(' \u3000；;')
+                if seg_zh:
+                    out.append([p_lbl, seg_zh])
+            if out:
+                return out
+        return [[pos_str, zh_str]]
+
     compiled_words = []
     for w in words_raw:
         lemma = w['w']
         wid = f"{spec['id']}::{lemma}"
         cinfo = ctx_map.get(lemma, {})
+        senses_val = w.get('senses') or infer_senses(w.get('pos', ''), w.get('zh', ''))
         entry = {
             'id': wid,
             'ch': spec['id'],
@@ -237,8 +282,8 @@ def parse_chapter_html(spec: dict) -> tuple[dict, list]:
             'pos': w.get('pos', ''),
             'zh': w.get('zh', ''),
             'book_zh': w.get('book_zh', ''),
-            'senses': w.get('senses') or [[w.get('pos', ''), w.get('zh', '')]],
-            'poly': bool(w.get('poly')),
+            'senses': senses_val,
+            'poly': bool(w.get('poly')) or len(senses_val) >= 2,
             'page': w.get('page', 0),
             'hint': hints.get(lemma, ''),
             'ctxSec': cinfo.get('sec', ''),
