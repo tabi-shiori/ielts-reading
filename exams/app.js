@@ -10,14 +10,8 @@
   const marked = v => esc(v).replace(/\[([^\]]+)\]/g,'<mark>$1</mark>');
   const asOption = (v,text,current) => '<option value="'+esc(v)+'"'+(v===current?' selected':'')+'>'+esc(text)+'</option>';
   const chip = (name,value,label,on) => '<button class="chip" data-'+name+'="'+esc(value)+'" aria-pressed="'+on+'">'+esc(label)+'</button>';
-  const shuffle = list => {
-    const a=list.slice();
-    for (let i=a.length-1;i>0;i--) {
-      const j=Math.floor(Math.random()*(i+1));
-      [a[i],a[j]]=[a[j],a[i]];
-    }
-    return a;
-  };
+  const {mastered,missed,shuffle,createDecks}=window.ExamPractice;
+  const decks=createDecks();
   const day = () => {
     const dt=new Date();
     return new Date(+dt-dt.getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -60,20 +54,24 @@
     else toast('未能保存，请重试。'+err.message);
   }
   const modes={
-    meaning:['看英文选中文','结合原文辨义','choice','meaning'],
+    reverse:['看中文选英文','根据中文辨认词头','choice','meaning'],
+    meaning:['看英文选中文','结合原文辨义','book','meaning'],
+    listen:['听发音选词','听英音辨认单词','listen','listen'],
     spell:['看中文拼英文','默写词头或短语','pen','spell'],
     syn:['同义替换','从英文释义找词','swap','syn'],
-    cloze:['真实语境填空','根据新句选词形','gap','cloze'],
+    cloze:['真实语境填空','根据例句选择词形','gap','cloze'],
     typed:['语境手填','写出句中词形','pen','cloze'],
     card:['翻卡复习','回想后再看释义','book','card']
   };
   const defaults=window.ExamPapers[0];
   let store, index, states, rows, pool, allRows, today;
-  let scope=defaults.id, view='learn', mode='meaning', amount='10', filter='active', query='', hide=false;
-  let round=null, series=null, focusedWord='', pendingReload=false;
+  let scope=defaults.id, view='learn', mode='reverse', filter='active', query='', hide=false;
+  let range='pending', amounts={learn:'20',test:'all'};
+  let round=null, focusedWord='', pendingReload=false;
   const status=w=>states[w.key];
+  const passed=w=>mastered(status(w));
+  const weak=w=>missed(status(w));
   const weakIt=w=>store.items[WB.makeId(WB.EXAM.id,w.key)];
-  const weak=w=>{const i=weakIt(w);return !!i && !i.removed && !i.graduated;};
   const due=w=>!!status(w) && status(w).due<=today;
   const getRow=k=>rows.find(r=>r.key===k) || allRows.find(r=>r.key===k);
   function refreshData() {
@@ -92,22 +90,20 @@
   }
   function metrics() {
     const source=index.sources.get(scope);
-    const optional=rows.filter(w=>w.optional);
-    const core=rows.length-optional.length;
-    const extra=optional.filter(w=>w.active).length;
     $('#scope').innerHTML=[...index.sources.values()].map(s=>asOption(s.id,s.label,scope)).join('')+
       asOption('all','全部真题 · 混合考核',scope);
     $('#paperTitle').textContent=source ? source.title || source.label : '全部真题';
     $('#paperTitle').lang=source?.title?'en':'zh';
     $('#paperInfo').textContent=(source?.pages ? '第 '+source.pages+' 页 · ' : source?'':index.sources.size+' 份来源 · ')+
-      core+' 个主考点'+(optional.length?' · 备选已选 '+extra+' / '+optional.length:'')+
-      (scope==='all'?' · 同词只考一次':'');
+      pool.length+' 个词和搭配'+(scope==='all'?' · 同词只计一次':'');
     $('.hero img').hidden=!!source?.manual;
+    const done=pool.filter(passed).length;
     $('#included').textContent=pool.length;
-    $('#optional').textContent=optional.length;
-    $('#trained').textContent=pool.filter(status).length;
+    $('#trained').textContent=done;
+    $('#remaining').textContent=pool.length-done;
     $('#weakCount').textContent=pool.filter(weak).length;
-    $('#dueCount').textContent=pool.filter(due).length || '';
+    $('#mastery').max=pool.length || 1;
+    $('#mastery').value=done;
     cloud();
   }
   function focusTop() {
@@ -132,20 +128,53 @@
   }
   function switchView(next) {
     stop(); round=null;
-    if (['extra','practised','weak','list','repeat'].includes(next)) {
+    // A full re-test is opt-in each time the learner changes tabs.
+    if (next!==view) range='pending';
+    if (['passed','pending','weak','list','repeat'].includes(next)) {
       view='list'; filter=next==='list'?'active':next; query='';
     } else view=next;
     draw();
   }
-  const eligible=(w,type)=>type==='syn' ? !!w.syn :
-      ['cloze','typed'].includes(type) ? !!w.options.length : true;
+  function currentPlan() {
+    const type=view==='test'?'meaning':mode;
+    return decks.plan(pool,states,{scope,view,type,range,amount:amounts[view]});
+  }
+  function rangeControls() {
+    return '<div class="options"><span class="label">范围</span><div class="chips">'+
+      [['pending','未掌握'],['missed','不会 / 模糊'],['all','全部词']].map(([k,l])=>chip('range',k,l,range===k)).join('')+
+      '</div></div>';
+  }
+  function launchControls(p) {
+    const full=view==='test';
+    const size=amounts[view];
+    const notes=[];
+    if (p.candidates<pool.length) {
+      notes.push((p.type==='syn'?'有同义替换的词':'有填空例句的词')+'共 '+p.candidates+' 个。');
+    }
+    if (!p.candidates) notes.push('请切换题型或试卷。');
+    else if (!p.remaining) {
+      notes.push(range==='missed'?'当前没有不会或模糊的词。':
+        (p.candidates===pool.length?'全部 '+pool.length+' 个词都已掌握。':'这个题型的词都已掌握。'));
+      if (range==='pending' && pool.some(w=>!passed(w))) notes.push('还有未掌握的词，可以切换题型继续。');
+    } else if (range==='pending') {
+      notes.push('还剩 '+p.remaining+' 个未掌握。答对一次，各题型都跳过。');
+    } else if (range==='missed') {
+      notes.push('只练上次答错或标为模糊的 '+p.remaining+' 个词。');
+    } else {
+      notes.push(size==='all'?'主动重测本范围全部词，包含已掌握的词。':
+        '含已掌握的词。'+(p.restart?'已全部测过，可开启新一轮。':'本轮还有 '+p.unseen+' 个词未测。'));
+    }
+    const title=full?'开始测验':'开始练习';
+    const action=p.count?'<button class="btn" data-start="'+view+'">'+title+' · '+p.count+' 题 '+icon('arrow')+'</button>':
+      p.candidates && range!=='all' ? '<button class="ghost" data-range="all">切换到全部词</button>':'';
+    return '<div class="options"><span class="label">题量</span><div class="chips">'+
+      ['10','20','40','all'].map(v=>chip('amount',v,v==='all'?'全部':v+' 题',size===v)).join('')+'</div></div>'+
+      '<div class="actions"><span class="quiet" id="planInfo" aria-live="polite">'+notes.join('')+'</span>'+action+'</div>';
+  }
   function learn() {
-    const n=pool.filter(w=>eligible(w,mode)).length;
-    const count=Math.min(n,Number(amount)||n);
     const m=mode==='typed'?'cloze':mode;
-    panel.innerHTML='<div class="box">'+
-      '<div class="row spread"><h3>选择练习方式</h3><button class="link" data-view="extra">管理备选词 ›</button></div>'+
-      '<div class="modegrid">'+['meaning','spell','syn','cloze'].map(k=>{
+    panel.innerHTML='<div class="box study">'+rangeControls()+
+      '<div class="modegrid">'+['reverse','meaning','listen','spell','syn','cloze'].map(k=>{
         const [title,help,symbol]=modes[k];
         return '<button class="tile" data-mode="'+k+'" aria-pressed="'+(m===k)+'">'+icon(symbol)+
           '<span><strong>'+title+'</strong><small>'+help+'</small></span>'+
@@ -153,55 +182,52 @@
       }).join('')+'</div>'+
       (m==='cloze'?'<div class="options"><span class="label">作答</span><div class="chips">'+
         chip('mode','cloze','四选一',mode==='cloze')+chip('mode','typed','手填词形',mode==='typed')+'</div></div>':'')+
-      '<div class="options"><span class="label">题量</span><div class="chips">'+
-        ['10','20','all'].map(v=>chip('amount',v,v==='all'?'全部':v+' 题',amount===v)).join('')+'</div></div>'+
-      '<div class="actions"><span class="quiet">'+
-      (mode==='syn'?'只考有可靠同义替换的 '+n+' 个词。':m==='cloze'?'有可用例句的词共 '+n+' 个。':'优先练习未测和到期词，每轮不重复。')+'</span>'+
-      '<button class="btn" data-start="learn" '+(!n?'disabled':'')+'>开始练习 · '+count+' 题 '+icon('arrow')+'</button></div></div>'+
-      '<div class="row spread tally"><span>答错或标为模糊的词自动进入薄弱词本。</span><a href="../review/#exam">真题薄弱词 ↗</a></div>';
+      launchControls(currentPlan())+'</div>'+
+      '<div class="row spread tally"><span>答错或标为模糊的词自动记入薄弱词本。</span><a href="../review/#exam">真题薄弱词 ↗</a></div>';
   }
-
+  function testHome() {
+    panel.innerHTML='<div class="box study"><h3>词义大测验</h3>'+
+      '<p class="quiet">看英文选中文，交卷后统一评分。可以一次考完，也可以按题量继续。</p>'+
+      rangeControls()+launchControls(currentPlan())+'</div>';
+  }
   function review() {
     const groups=[
       ['due','今日到期',pool.filter(due),'按上一次作答时间和掌握程度安排。'],
-      ['weak','薄弱词',pool.filter(weak),'答错、模糊或主动加入的词。'],
+      ['weak','不会 / 模糊',pool.filter(weak),'只练上次答错或标为模糊的词。'],
+      ['passed','已掌握',pool.filter(passed),'主动抽查已通过的词。答错或标为模糊后，这个词会重新进入「未掌握」。'],
       ['repeat','多次遇到',pool.filter(w=>w.count>1),'出现次数来自试卷记录，与答题次数分开。'],
-      ['all','全部考核词',pool,'先回想意思，再翻看原文语境。']
+      ['all','全部词',pool,'重新抽查当前试卷中的词，包含已掌握的词。']
     ];
-    panel.innerHTML=groups.map(([key,title,items,help])=>
+    panel.innerHTML='<p class="tally">间隔复习由你主动选择。已掌握的词即使到期，也不会自动回到「未掌握」。</p>'+
+      groups.map(([key,title,items,help])=>
       '<div class="box deck"><h3>'+title+' · '+items.length+'</h3><p class="quiet">'+help+'</p>'+
       (items.length?'<div class="row">'+['card','spell','meaning'].map((k,i)=>'<button class="'+(i?'ghost':'btn')+' small" data-review="'+key+'" data-type="'+k+'">'+modes[k][0]+'</button>').join('')+'</div>':'')+'</div>'
-    ).join('')+'<p class="tally">新词首次答对后次日复习。普通薄弱词需跨轮连对 2 次，顽固词需 3 次，均需至少一次手动拼写或手填正确。<a href="../review/#exam">进入攻坚中心 ↗</a></p>';
+    ).join('')+'<p class="tally">真题错词答对一次就从待练队列移入已攻克档案。<a href="../review/#exam">进入攻坚中心 ↗</a></p>';
   }
   function listMatches(w) {
-    if (filter==='extra') return w.optional;
     if (!w.active) return false;
     if (filter==='weak') return weak(w);
-    if (filter==='practised') return !!status(w);
+    if (filter==='passed') return passed(w);
+    if (filter==='pending') return !passed(w);
     if (filter==='repeat') return w.count>1;
     if (filter==='new') return !status(w);
+    if (filter==='due') return due(w);
     return true;
   }
   function vocabulary() {
     panel.innerHTML='<section class="tools"><div class="chips">'+
-      [['active','考核词'],['extra','备选'],['repeat','多次遇到'],['new','未练'],['practised','已练'],['weak','薄弱']].map(([k,l])=>chip('filter',k,l,k===filter)).join('')+
+      [['active','全部词'],['pending','未掌握'],['passed','已掌握'],['new','未练'],['weak','不会 / 模糊'],['due','今日到期'],['repeat','多次遇到']].map(([k,l])=>chip('filter',k,l,k===filter)).join('')+
       '</div><input type="search" id="search" placeholder="搜索词头、中文、试卷或搭配" aria-label="搜索生词" value="'+esc(query)+'"></section>'+
       '<div class="row spread" id="listTools"></div><div class="collection" id="wordList"></div>';
     $('#search').oninput=e=>{query=e.target.value;listItems();};
     listItems();
-  }
-  function toggleButton(w) {
-    return '<button class="'+(w.active?'ghost':'btn')+' small" data-toggle="'+esc(w.key)+'" aria-pressed="'+w.active+'">'+
-      (w.active?'已加入 ✓':'加入考核')+'</button>';
   }
   function listItems() {
     const q=WB.examKey(query);
     const list=rows.filter(w=>listMatches(w) && (!q || w.key===book.lookupKey(q) ||
       [w.key,w.zh,w.syn?.prompt,...w.records.flatMap(r=>[r.label,r.title,r.zh,book.strip(r.context)])]
         .some(s=>WB.examKey(s).includes(q))));
-    const extra=filter==='extra';
-    const ops=extra && list.length ? '<div class="row"><button class="link" data-bulk="on">全部加入</button><button class="link" data-bulk="off">全部移出</button></div>' : '';
-    $('#listTools').innerHTML='<span class="tally">共 <b>'+list.length+'</b> 词'+(extra?' · 已加入 '+list.filter(w=>w.active).length:'')+'</span><div class="row">'+ops+
+    $('#listTools').innerHTML='<span class="tally">共 <b>'+list.length+'</b> 词</span><div class="row">'+
       '<button class="link" data-hide>'+ (hide?'显示释义':'隐藏释义')+'</button></div>';
     $('#wordList').innerHTML=list.map(w=>{
       const s=status(w);
@@ -210,7 +236,7 @@
         '<button class="entry" data-word="'+esc(w.key)+'"><span class="en" lang="en">'+esc(w.word)+'</span>'+state+
         (hide?'':'<span class="def">'+esc((w.pos?w.pos+' ':'')+w.zh)+'</span>')+
         '<span class="quiet">'+esc(w.sourceLabel)+(w.page?' · p.'+esc(w.page):'')+' · 出现 '+w.count+' 次'+(w.sources.length>1?' · '+w.sources.length+' 处来源':'')+'</span></button>'+
-        (extra?toggleButton(w):'<button class="link" data-word="'+esc(w.key)+'">词卡 ›</button>')+'</div>';
+        '<button class="link" data-word="'+esc(w.key)+'">词卡 ›</button></div>';
     }).join('') || '<p class="empty">当前范围没有符合条件的词。</p>';
   }
 
@@ -236,7 +262,7 @@
         '<p>'+esc(r.translation || r.zh)+'</p>'+
         (r.zh!==w.zh && r.translation?'<p class="quiet">当时的词义　'+esc(r.zh)+'</p>':'')+
         (editable && r.id?'<button class="link danger" data-forget="'+esc(r.id)+'">撤销这次手记</button>':'')+'</div>').join('')+
-      '</section><p class="quiet">'+(it?'答错 '+it.lapses+' 次 · 模糊 '+it.hesitations+' 次　':'')+(s?'下次复习 '+esc(s.due):'还未练习')+'</p>';
+      '</section><p class="quiet">'+(it?'答错 '+it.lapses+' 次 · 模糊 '+it.hesitations+' 次　':'')+(s?(passed(w)?'已掌握 · 可选复习 ':'下次复习 ')+esc(s.due):'还未练习')+'</p>';
   }
   function marks(attr) {
     return '<div class="marks">'+[['ok','会','green'],['mid','模糊','amber'],['no','不会','red']].map(([k,label,c])=>
@@ -247,26 +273,11 @@
     if (!w) return toast('没有找到这个词，请检查试卷范围。');
     focusedWord=key;
     $('#card').innerHTML='<div class="cardTop"><h2 class="headword" lang="en">'+esc(w.word)+'</h2><button class="close" data-close aria-label="关闭">×</button></div>'+
-      (!readOnly && w.optional?'<div class="row"><span class="tag">备选</span>'+toggleButton(w)+'</div>':'')+
       cardBody(w,!readOnly)+'<p class="saveNotice danger" role="alert"></p>'+
       (!readOnly && w.active?marks('mark'):'');
     if (!$('#detail').open) $('#detail').showModal();
     $('#detail').scrollTop=0;
   }
-  function writeChoices(keys,on) {
-    if (!keys.length) return;
-    WB.updateExam(on?{include:keys}:{exclude:keys});
-    const y=$('#detail').scrollTop;
-    draw();
-    if ($('#detail').open) {
-      showCard(focusedWord);
-      $('#detail').scrollTop=y;
-    }
-    if (view==='list' && filter==='extra' && !$('#detail').open) {
-      toast(on?'已加入考核。':'已移出考核，历史进度保留。');
-    }
-  }
-
   function editor(w) {
     if ($('#detail').open) $('#detail').close();
     const form=$('#entryForm');
@@ -345,11 +356,7 @@
     else showCard(w.key);
   }
 
-  // Freeze the question set when a round starts. A background sync never rewrites typed input.
-  function selectWords(list,n) {
-    const rank=w=>!status(w)?1:due(w)?0:2;
-    return shuffle(shuffle(list).sort((a,b)=>rank(a)-rank(b)).slice(0,n));
-  }
+  // Freeze the question set when a round starts. Sync never erases a typed answer.
   const unique = (a,target) => {
     const used=new Set([WB.examKey(target)]);
     const out=[];
@@ -369,6 +376,9 @@
     if (type==='meaning') {
       correct=w.opts?.[0] || w.zh;
       others=w.opts?.slice(1) || unique(foils().map(x=>x.zh),correct);
+    } else if (type==='listen' || type==='reverse') {
+      correct=w.word;
+      others=unique(foils().map(x=>x.word),correct);
     } else if (type==='syn') {
       correct=w.word;
       others=w.syn.others || unique(foils().map(x=>x.word),correct);
@@ -378,12 +388,18 @@
     } else correct=type==='typed'?w.options[0]:w.word;
     return {w, correct, choices:others ? shuffle([correct,...others]) : []};
   }
-  function start(type,list,limit,origin='learn') {
-    stop();
-    const eligibleWords=list.filter(w=>eligible(w,type));
-    const words=selectWords(eligibleWords,limit || eligibleWords.length);
+  function begin() {
+    refreshData(); metrics();
+    const plan=currentPlan();
+    if (!plan.count) {round=null;return draw();}
+    const words=decks.draw(plan,states);
+    if (view==='test') return startTest(words,plan);
+    start(mode,words,view,plan);
+  }
+  function start(type,words,origin='learn',plan=null) {
     if (!words.length) return toast('当前范围没有可练习的词。');
-    round={id:WB.newId(),origin,type,questions:words.map(w=>question(w,type)),i:0,results:[],busy:false};
+    stop();
+    round={id:WB.newId(),origin,type,plan,questions:words.map(w=>question(w,type)),i:0,results:[],busy:false};
     launch();
     ask();
   }
@@ -393,7 +409,8 @@
     $('#add').disabled=true;
   }
   function roundHead(title,n,total) {
-    return '<div class="runhead"><div class="row spread"><span class="sub">'+esc(title)+'　<b>'+n+' / '+total+'</b></span>'+
+    const score=round.test?'':'<span id="rightCount">已答对 '+round.results.filter(r=>r.ok).length+'</span>';
+    return '<div class="runhead"><div class="row spread"><span class="sub">'+esc(title)+'　<b>'+n+' / '+total+'</b></span>'+score+
       '<button class="link" data-exit>退出本轮</button></div><progress max="'+total+'" value="'+n+'"></progress></div>';
   }
   function choiceButtons(q,type) {
@@ -401,19 +418,26 @@
       '<button class="pick" data-pick="'+i+'"><span class="code">'+String.fromCharCode(i+65)+'</span>'+
       '<span class="'+(type!=='meaning'?'en':'')+'">'+esc(a)+'</span></button>').join('')+'</div>';
   }
+  function spellHint(word) {
+    const parts=word.split(/\s+/).filter(p=>/[a-z]/i.test(p));
+    const counts=parts.map(p=>p.replace(/[^A-Za-zÀ-ž]/g,'').length);
+    return '首字母 '+word[0]+' · '+(counts.length>1?counts.length+' 个词（'+counts.join('+')+' 个字母）':counts[0]+' 个字母');
+  }
   function ask() {
     const {i,questions,type}=round;
     const q=questions[i], w=q.w;
     const gap=['cloze','typed'].includes(type);
     const input=['typed','spell'].includes(type);
-    const help={meaning:'根据试卷中的用法，选出最合适的中文释义。',spell:'根据中文释义，写出词表中的英文词头或短语。',
+    const help={reverse:'看中文释义，选出对应的英文单词或短语。',listen:'听英音，选出你听到的词或短语。',meaning:'根据试卷中的用法，选出最合适的中文释义。',spell:'根据中文释义，写出词表中的英文词头或短语。',
       syn:'哪一个词或短语与下方的英文表达意思最接近？',cloze:'选择适合这个句子的词形。',typed:'写出横线处需要的实际词形。',card:'先回想词义和搭配，再翻卡核对。'};
     let body='<p class="quiet">'+help[type]+'</p>';
     if (gap) {
       body+='<div class="sentence" lang="en">'+esc(w.example).replace(/\[[^\]]+\]/,'<span class="blank">?</span>')+'</div>';
       if(type==='typed' && w.exampleZh) body+='<p class="quiet">'+esc(w.exampleZh)+'</p>';
-    } else if (type==='spell') {
-      body+='<h2 class="prompt">'+esc(w.zh)+'</h2><p class="quiet">'+esc(w.pos)+' · '+w.word.split(/\s+/).length+' 个单词</p>';
+    } else if (type==='spell' || type==='reverse') {
+      body+='<h2 class="prompt">'+esc(w.zh)+'</h2><p class="quiet">'+esc([w.pos,type==='spell'?spellHint(w.word):''].filter(Boolean).join(' · '))+'</p>';
+    } else if (type==='listen') {
+      body+='<div class="listen"><button class="btn" data-listen>'+icon('sound')+'再听一遍</button><button class="ghost" data-listen="slow">慢读</button></div>';
     } else if (type==='syn') {
       body+='<h2 class="prompt en" lang="en">'+esc(w.syn.prompt)+'</h2>';
     } else {
@@ -427,6 +451,7 @@
     if(type!=='card') body+='<div class="row spread" id="skipline"><span class="quiet">'+esc(w.sourceLabel)+'</span><button class="link" data-skip>不会，查看答案</button></div>';
     panel.innerHTML=roundHead(modes[type][0],i+1,questions.length)+'<div class="box">'+body+'<div id="result" aria-live="polite"></div></div>';
     focusTop();
+    if (type==='listen') say(w);
     if (input) {
       $('#spellForm').onsubmit=e=>{
         e.preventDefault();
@@ -448,7 +473,9 @@
     try {
       WB.record(WB.EXAM.id,w.key,result,modes[type][3],{roundId:round.id,typed,syncChapter:true});
     } catch(e) {round.busy=false;notice(e);return;}
+    decks.commit(round.plan,[w]);
     round.results.push({w,ok});
+    $('#rightCount').textContent='已答对 '+round.results.filter(r=>r.ok).length;
     refreshData();
     if (type==='card') {round.busy=false; return next();}
     if ($('#spell')) {
@@ -466,7 +493,8 @@
     $('#result').innerHTML='<div class="feedback"><div class="row spread"><span class="judge '+(ok?'ok':'danger')+'">'+
       (ok?'✓ 回答正确':'需要复习 · '+esc(q.correct))+'</span><button class="btn" data-next>'+(i+1===questions.length?'查看结果':'下一题')+icon('arrow')+'</button></div>'+
       '<div class="row"><button class="link en" data-word="'+esc(w.key)+'">'+esc(w.word)+' ↗</button>'+audio(w)+
-      '<span>'+esc(w.zh)+'</span></div>'+
+      (w.ipa?'<span class="ipa">/'+esc(w.ipa)+'/</span>':'')+
+      '<span>'+esc([w.pos,w.zh].filter(Boolean).join(' '))+'</span></div>'+
       (w.example && ['cloze','typed'].includes(type)?'<div class="quote"><p class="en">'+marked(w.example)+' '+audio(w,'example','听例句')+'</p><p class="sub">'+esc(w.exampleZh)+'</p></div>':
       w.source?'<div class="quote"><p class="en">'+marked(w.source)+'</p><p class="sub">'+esc(w.translation)+'</p></div>':'')+
       (w.note?'<p class="quiet">'+esc(w.note)+'</p>':'')+'</div>';
@@ -474,50 +502,53 @@
     go.focus({preventScroll:true});
     if (go.getBoundingClientRect().bottom>innerHeight-35) go.scrollIntoView({block:'center'});
     round.busy=false;
-    if (!ok) say(w,['cloze','typed'].includes(type)?'example':'word');
+    say(w,['cloze','typed'].includes(type)?'example':'word');
   }
   function next() {
     if (!round || round.busy || round.done || round.results.length!==round.i+1) return;
     stop();
+    // A sync never touches the question on screen. At the next boundary
+    // drop future targets already passed on another device or tab.
+    if (pendingReload && round.plan && round.plan.range!=='all') {
+      refreshData();
+      const upcoming=round.questions.slice(round.i+1).filter(q=>!passed(q.w));
+      round.questions.splice(round.i+1,round.questions.length,...upcoming);
+      pendingReload=false;
+    }
     if (++round.i===round.questions.length) finish();
     else ask();
   }
   function finish() {
     round.done=true;
-    const missed=round.results.filter(x=>!x.ok).map(x=>x.w);
-    const total=round.questions.length, right=total-missed.length;
-    const label=round.type==='card'?'记住':round.type==='meaning'?'词义':'本轮';
-    const more=round.test && round.set>=0 && series && series.sets.some((_,i)=>!series.scores.has(i));
-    panel.innerHTML='<div class="runhead"></div><div class="box"><p class="kicker">'+label+' · '+esc(round.test?'词义大测验':modes[round.type][0])+'</p>'+
+    refreshData();
+    const errors=round.results.filter(x=>!x.ok).map(x=>x.w);
+    const total=round.questions.length, right=total-errors.length;
+    const label=round.test?'词义大测验':modes[round.type][0];
+    const nextPlan=round.plan && currentPlan();
+    const left=pool.filter(w=>!passed(w)).length;
+    const retry=errors.filter(w=>!passed(w)).length;
+    let follow='';
+    if (nextPlan?.unseen) {
+      follow='<button class="btn" data-continue>继续测剩余 '+nextPlan.unseen+' 个词 '+icon('arrow')+'</button>';
+    } else if (nextPlan?.remaining && range!=='all' && nextPlan.remaining>retry) {
+      follow='<button class="btn" data-continue>再练剩余 '+nextPlan.remaining+' 个词 '+icon('arrow')+'</button>';
+    }
+    const feedback=errors.length?'本轮有 '+errors.length+' 个词需要再练，已记入薄弱词本。':'本轮全部通过。';
+    panel.innerHTML='<div class="runhead"></div><div class="box"><p class="kicker">'+esc(label)+' · 正确率 '+Math.round(right*100/total)+'%</p>'+
       '<div class="score">'+right+' / '+total+'</div>'+
-      (missed.length?'<p>本轮有 '+missed.length+' 个词需要复习，已记入薄弱词本。</p>':'<p>本轮全部通过。下次试试不看选项，直接拼写。</p>')+
-      '<div class="actions">'+(missed.length?'<button class="btn" data-retry>只练这 '+missed.length+' 个词</button>':'')+
-      (more?'<button class="btn" data-nextset>下一套 '+icon('arrow')+'</button>':'')+
+      '<p>'+feedback+'</p><p class="tally" id="progressNote">'+(left?'当前范围已掌握 '+(pool.length-left)+' / '+pool.length+' 个词，还剩 '+left+' 个未掌握。':'当前范围的 '+pool.length+' 个词都已掌握。')+'</p>'+
+      '<div class="actions">'+follow+(retry?'<button class="'+(follow?'ghost':'btn')+'" data-retry>只练本轮错词 · '+retry+'</button>':'')+
       '<button class="ghost" data-exit>返回'+(round.origin==='test'?'测验':round.origin==='learn'?'自测':'复习')+'</button></div></div>'+
-      (missed.length?'<div class="collection">'+missed.map(w=>'<div class="item">'+audio(w)+'<button class="entry" data-word="'+esc(w.key)+'"><b class="en">'+esc(w.word)+'</b><span class="def">'+esc(w.zh)+'</span></button><button class="link" data-word="'+esc(w.key)+'">词卡 ›</button></div>').join('')+'</div>':'');
+      (errors.length?'<div class="collection">'+errors.map(w=>'<div class="item">'+audio(w)+'<button class="entry" data-word="'+esc(w.key)+'"><b class="en">'+esc(w.word)+'</b><span class="def">'+esc(w.zh)+'</span></button><button class="link" data-word="'+esc(w.key)+'">词卡 ›</button></div>').join('')+'</div>':'');
     focusTop();
   }
-  function testHome(reshuffle=false) {
-    const sig=JSON.stringify([scope,...pool.map(w=>w.key)]);
-    if (reshuffle || !series || series.sig!==sig) {
-      const random=shuffle(pool), sets=[];
-      for (let i=0;i<random.length;i+=20) sets.push(random.slice(i,i+20));
-      series={sig,sets,scores:new Map()};
-    }
-    panel.innerHTML='<div class="box deck"><div class="row spread"><h3>词义大测验</h3><button class="link" data-shuffle>重新分套</button></div>'+
-      '<p class="quiet">试卷共 '+pool.length+' 个词，分 '+series.sets.length+' 套。每个词只出现一次，交卷后统一评分。</p>'+
-      '<div class="sets">'+series.sets.map((set,i)=>'<button class="tile" data-set="'+i+'"><strong>第 '+(i+1)+' 套</strong><small>'+
-        (series.scores.has(i)?'得分 '+series.scores.get(i)+' / '+set.length:set.length+' 题')+'</small></button>').join('')+'</div>'+
-      (pool.length?'<div class="actions"><span class="quiet">也可以一次考完所有词。</span><button class="btn" data-set="-1">整卷 · '+pool.length+' 题 '+icon('arrow')+'</button></div>':'<p>当前没有可考的词。</p>')+'</div>';
-  }
-  function startTest(set) {
-    const words=set===-1?shuffle(pool):series.sets[set];
-    if(!words?.length) return;
-    round={test:true,set,origin:'test',id:WB.newId(),questions:words.map(w=>question(w,'meaning')),
+  function startTest(words,plan) {
+    stop();
+    round={test:true,plan,origin:'test',id:WB.newId(),questions:words.map(w=>question(w,'meaning')),
       results:[],answers:new Map(),type:'meaning',busy:false};
     launch();
     const n=words.length;
-    panel.innerHTML=roundHead('词义大测验 · '+(set===-1?'整卷':'第 '+(set+1)+' 套'),0,n)+
+    panel.innerHTML=roundHead('词义大测验',0,n)+
       '<div id="sheets">'+round.questions.map(({w,choices},i)=>
         '<section class="sheet" id="sheet'+i+'" tabindex="-1"><div class="row"><span class="tag">'+(i+1)+'</span><b class="qword" lang="en">'+esc(w.word)+'</b>'+audio(w)+'</div>'+
         (w.source?'<p class="quiet">'+esc(book.strip(w.source))+'</p>':'')+
@@ -528,7 +559,7 @@
   }
   function submitTest() {
     if (!round?.test || round.busy || round.graded) return;
-    const {questions,answers,set,id}=round;
+    const {questions,answers,id}=round;
     const skip=questions.findIndex((_,i)=>!answers.has(i));
     if(skip>=0) {
       $('#sheet'+skip).focus();
@@ -543,7 +574,7 @@
     round.graded=true;
     round.results=results;
     const right=results.filter(r=>r.ok).length;
-    if (set>=0) series.scores.set(set,right);
+    decks.commit(round.plan,results.map(r=>r.w));
     refreshData();
     results.forEach(({w,ok},i)=>{
       const sheet=$('#sheet'+i);
@@ -566,7 +597,7 @@
     const n=round.answers.size;
     $('#meter').textContent='已答 '+n+' / '+round.questions.length;
     $('.runhead b').textContent=n+' / '+round.questions.length;
-    $('progress').value=n;
+    $('.runhead progress').value=n;
   });
 
   function exitRound() {
@@ -574,13 +605,14 @@
     if (round.test && !round.graded && round.answers.size && !confirm('本卷还未交卷，退出后不会保存这份答卷。确定退出吗？')) return;
     stop();
     const tab=round.origin;
-    round=null;
+    range='pending'; round=null;
     switchView(tab);
     window.scrollTo(0,0);
   }
   function onButton(b) {
     const d=b.dataset;
     if (d.close!==undefined) return b.closest('dialog').close();
+    if (d.listen!==undefined) return say(round.questions[round.i].w,'word',d.listen==='slow');
     if (d.say) {
       const w=round?.questions.find(q=>q.w.key===d.say)?.w || getRow(d.say);
       return say(w,d.kind,d.kind==='slow');
@@ -589,11 +621,6 @@
     if (d.view) return switchView(d.view);
     if (d.filter) {filter=d.filter;query='';return vocabulary();}
     if (d.hide!==undefined) {hide=!hide;return listItems();}
-    if (d.toggle) return writeChoices([d.toggle],!getRow(d.toggle).active);
-    if (d.bulk) {
-      const keys=Array.from(panel.querySelectorAll('[data-toggle]'),x=>x.dataset.toggle);
-      return writeChoices(keys,d.bulk==='on');
-    }
     if (d.mark) {
       if (!getRow(focusedWord)?.active) return;
       WB.record(WB.EXAM.id,focusedWord,d.mark,'card',{syncChapter:true});
@@ -602,26 +629,31 @@
     }
     if (d.again) return editor(getRow(d.again));
     if (d.forget) return forget(d.forget);
-    if (d.mode || d.amount) {if(d.mode) mode=d.mode; else amount=d.amount;return learn();}
-    if (d.start) return start(mode,pool,Number(amount));
-    if (d.review) {
-      const f={due,weak,repeat:w=>w.count>1,all:()=>true}[d.review];
-      return start(d.type,pool.filter(f),0,'review');
+    if (d.mode || d.amount || d.range) {
+      if (d.mode) mode=d.mode;
+      if (d.amount) amounts[view]=d.amount;
+      if (d.range) range=d.range;
+      return view==='test'?testHome():learn();
     }
-    if (d.shuffle!==undefined) return testHome(true);
-    if (d.set!==undefined) return startTest(+d.set);
+    if (d.start || d.continue!==undefined) return begin();
+    if (d.review) {
+      const f={due,weak,passed,repeat:w=>w.count>1,all:()=>true}[d.review];
+      return start(d.type,shuffle(pool.filter(f)),'review');
+    }
     if (d.exit!==undefined) return exitRound();
     if (d.finish!==undefined) return finish();
     if (d.retry!==undefined) {
-      const missed=round.results.filter(x=>!x.ok).map(x=>x.w);
-      return start(round.type,missed,0,round.origin);
+      refreshData();
+      const retry=round.results.filter(x=>!x.ok && !passed(x.w)).map(x=>x.w);
+      if (!retry.length) return exitRound();
+      return start(round.type,shuffle(retry),round.origin);
     }
-    if (d.nextset!==undefined) return startTest(series.sets.findIndex((_,i)=>!series.scores.has(i)));
     if (d.submit!==undefined) return submitTest();
     if (d.skip!==undefined) return answer(null);
     if (d.flip!==undefined) {
       const w=round.questions[round.i].w;
       b.remove();
+      say(w);
       $('#result').innerHTML=cardBody(w,false)+marks('rate');
       return;
     }
@@ -641,6 +673,10 @@
       return;
     }
     if (!round || round.test || round.done) return;
+    if (e.key===' ' && $('[data-flip]')) {
+      e.preventDefault();
+      return $('[data-flip]').click();
+    }
     const i=['1','2','3','4'].indexOf(e.key);
     if (i!==-1) {
       const want=$('[data-pick="'+i+'"]') || $('[data-rate="'+['ok','mid','no'][i]+'"]');
@@ -649,14 +685,14 @@
   });
   $('#add').onclick=()=>{if (!round) editor();};
   $('#scope').onchange=e=>{
-    scope=e.target.value; query=''; filter='active';
+    scope=e.target.value; query=''; filter='active'; range='pending';
     draw();
   };
   function showLinkedWord(word) {
     const k=WB.examKey(word);
     if (!index.groups.has(k)) {toast('暂时找不到这条手记，请先同步生词本。');return;}
     scope='all';
-    view='list';filter=index.groups.get(k).active?'active':'extra';query=k;draw();
+    view='list';filter='active';query=k;draw();
     showCard(k);
   }
   function afterSync() {

@@ -419,12 +419,12 @@ footer{
       <h1>薄弱词与顽固错词云端攻坚中心</h1>
       <span class="sub-serif">Active Retrieval &amp; Leech Clinic</span>
     </div>
-    <p class="intro">汇总<strong>真题生词本</strong>和 <strong>Ch.3–15A</strong> 共 22 期精读的薄弱词。本站 7 期逐题记录，早期 15 期从同一浏览器导入最近一次学习状态。累计错 2 次进入顽固词队列，<strong>跨轮次连对 3 次</strong>，其中至少一次手动拼写或填空正确，即可攻克。</p>
+    <p class="intro">汇总<strong>真题生词本</strong>和 <strong>Ch.3–15A</strong> 共 22 期精读的薄弱词。<strong>真题词任一题型答对一次即通过。</strong>精读词累计错 2 次进入顽固词队列，<strong>跨轮次连对 3 次</strong>，其中至少一次手动拼写或填空正确，即可攻克。</p>
     <div class="stats-grid">
       <button type="button" class="st-card leech" data-jump-tier="leech">
         <div class="st-k">🔴 高频顽固词 · LEECH</div>
         <b id="stLeech">0</b>
-        <span>累计错 ≥2 次 · 需 3 连对+主动产出</span>
+        <span>累计错 ≥2 次 · 真题答对即通过</span>
       </button>
       <button type="button" class="st-card fragile" data-jump-tier="fragile">
         <div class="st-k">🟠 近期易错 / 模糊</div>
@@ -575,7 +575,7 @@ footer{
 
       <div class="card cloud-card">
         <h3>本机备份与恢复</h3>
-        <p>全站备份含薄弱词、章节进度、阅读成绩、真题手记与备选设置。同步码可重复使用，和 JSON 一样含学习数据，请妥善保管。导入前建议先下载当前版本。</p>
+        <p>全站备份含薄弱词、章节进度、阅读成绩、真题手记和掌握记录。同步码可重复使用，和 JSON 一样含学习数据，请妥善保管。导入前建议先下载当前版本。</p>
         <div class="row">
           <button type="button" class="btn" id="dlSnapBtn">下载全站 JSON</button>
           <button type="button" class="btn ghost" id="dlMigrationBtn" hidden>下载升级前的副本</button>
@@ -621,11 +621,11 @@ footer{
         <div class="prin-grid">
           <div class="prin-item">
             <b>1. 顽固词三阶脱帽门禁（Leech Active Gate）</b>
-            <p>累计答错两次的词需跨轮次连对三次，其他薄弱词需连对两次。两类都需要一次手动拼写或语境手填正确，四选一仅计入连对。</p>
+            <p>真题词任一题型答对一次就进入已攻克档案，可主动抽查。精读词累计答错两次需跨轮次连对三次，其他精读薄弱词需连对两次，均需一次手动拼写或语境手填正确。</p>
           </div>
           <div class="prin-item">
             <b>2. 合意困难与阶梯提取（Desirable Difficulty）</b>
-            <p>智能模式随连对进度逐级加码：第 1 阶做<strong>易混词义精细对比</strong>（配套 <code>⚠️ 易混辨析</code>），第 2 阶做<strong>陌生学术句语境填空/同替迁移</strong>，第 3 阶做<strong>首字母骨架主动拼写终审</strong>。</p>
+            <p>精读词的智能模式随连对进度逐级加码。第 1 阶做<strong>易混词义精细对比</strong>（配套 <code>⚠️ 易混辨析</code>），第 2 阶做<strong>陌生学术句语境填空/同替迁移</strong>，第 3 阶做<strong>首字母骨架主动拼写终审</strong>。</p>
           </div>
           <div class="prin-item">
             <b>3. 跨章节交错练习（Interleaved Practice）</b>
@@ -652,9 +652,9 @@ footer{
 <div id="toast"></div>
 
 <script src="./catalog.js?v=22"></script>
-<script src="../shared/weakbook.js?v=5"></script>
-<script src="../exams/davies.js?v=1"></script>
-<script src="../exams/model.js?v=1"></script>
+<script src="../shared/weakbook.js?v=6"></script>
+<script src="../exams/davies.js?v=2"></script>
+<script src="../exams/model.js?v=2"></script>
 <script>
 (function(){
   'use strict';
@@ -1013,7 +1013,7 @@ footer{
       '<button type="button" class="btn small ghost" data-say-id="' + esc(id) + '" data-say-kind="word" data-rate="0.75">🐢 慢读</button></div>' +
       '<div class="row" style="margin-top:6px;gap:6px"><span class="ch-chip">' + esc(ch.tag + ' ' + ch.title) + pageLabel(m, ch) + '</span>' +
       tierHTML +
-      (it && !it.removed && !it.graduated ? '<span class="meta">连对 ' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ' · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '待拼写/手填认证') + '</span>' : '') +
+      (it && !it.removed && !it.graduated ? m.ch===EXAM.id ? '<span class="meta">答对一次即通过</span>' : '<span class="meta">连对 ' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ' · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '待拼写/手填认证') + '</span>' : '') +
       '<a class="linkbtn" href="' + esc(chapterJumpUrl(m)) + '"' + (ch.isLocal ? '' : ' target="_blank" rel="noopener"') + ' style="margin-left:auto">' + (m.ch===EXAM.id?'↗ 真题词卡':'↗ 回原章定位') + '</a></div>' +
       '<div class="sense-list">' + senses.map(([p, z]) => '<div class="sense-row">' + (p ? '<span class="pos">' + esc(p) + '</span>' : '') + '<span>' + esc(z) + '</span></div>').join('') + '</div>';
 
@@ -1153,8 +1153,11 @@ footer{
 
     if (mode === 'smart') {
       const domErr = WB.dominantErrorType(it);
+      if (m.ch===EXAM.id) {
+        qType=domErr==='spell' ? 'spell' : domErr==='cloze' && m.cloze ? 'cloze' :
+          domErr==='syn' && m.synonyms?.length ? 'syn' : 'meaning';
       // Stage 3: Final graduation check OR spelling-weak word ready for active output
-      if ((it.streak || 0) >= reqS - 1 && ((it.activePass || 0) === 0 || (it.streak || 0) === reqS - 1)) {
+      } else if ((it.streak || 0) >= reqS - 1 && ((it.activePass || 0) === 0 || (it.streak || 0) === reqS - 1)) {
         qType = 'spell';
       } else if ((it.streak || 0) === 1 || domErr === 'cloze' || domErr === 'syn') {
         if (m.cloze && (domErr !== 'syn' || !(m.synonyms && m.synonyms.length))) qType = 'cloze';
@@ -1324,11 +1327,12 @@ footer{
     else if (tier === 'fragile') badgeHTML += ' <span class="tier-badge fragile">🟠 易错词 · 错 ' + (liveIt.lapses || 0) + ' 次</span>';
     else if (tier === 'graduated') badgeHTML += ' <span class="tier-badge graduated">🟢 已攻克档案</span>';
 
-    if (tier !== 'none' && !liveIt.graduated) {
+    if (tier !== 'none' && !liveIt.graduated && m.ch!==EXAM.id) {
       badgeHTML += ' <span class="meta" style="margin-left:4px">连对 ' + streakDotsHTML(liveIt) + ' · ' + ((liveIt.activePass || 0) > 0 ? '主动认证 ✓' : '待主动产出') + '</span>';
     }
 
-    let h = '<div class="qhead"><div><span class="stage-pill ' + q.stageClass + '">' + esc(q.stageLabel) + '</span></div>' +
+    const label=m.ch===EXAM.id ? '真题词汇 · '+(q.typed?'语境手填':({en2zh:'看英文选中文',zh2en:'看中文选英文',spell:'拼写',syn:'同义替换',cloze:'语境填空'}[q.qType] || '自测')) : q.stageLabel;
+    let h = '<div class="qhead"><div><span class="stage-pill ' + q.stageClass + '">' + esc(label) + '</span></div>' +
       '<div class="meta">第 <b>' + (arena.i + 1) + '</b> / ' + arena.qs.length + ' 题 · 已对 ' + arena.right + '</div></div>' +
       '<div class="row" style="margin-bottom:8px">' + badgeHTML + '</div>';
 
@@ -1399,7 +1403,9 @@ footer{
       const afterIt = WB.loadStore().items[q.id] || liveIt;
       const reqS = WB.requiredStreak(afterIt);
       let progNote = '';
-      if (a.justGraduated) {
+      if (m.ch===EXAM.id) {
+        progNote=a.ok?'已掌握。默认自测和攻坚队列都会跳过这个词。':'已记入真题错词，任一题型答对一次即可通过。';
+      } else if (a.justGraduated) {
         progNote = '🎉 已达成连对 ' + reqS + '/' + reqS + ' + 主动产出认证，正式脱帽移入「已攻克错词档案」（下次巩固：' + afterIt.due + '）！';
       } else if (afterIt && !afterIt.graduated && (afterIt.lapses || afterIt.hesitations || afterIt.pinned)) {
         const remS = Math.max(0, reqS - (afterIt.streak || 0));
@@ -1410,7 +1416,7 @@ footer{
       }
 
       h += '<div class="remedy' + (a.justGraduated ? ' grad-win' : '') + '">' +
-        (a.justGraduated ? '<div class="grad-banner">🏆 顽固词脱帽毕业！「' + esc(m.w) + '」已完成记忆闭环认证</div>' : '') +
+        (a.justGraduated && m.ch!==EXAM.id ? '<div class="grad-banner">🏆 顽固词脱帽毕业！「' + esc(m.w) + '」已完成记忆闭环认证</div>' : '') +
         '<div class="row" style="justify-content:space-between">' +
           '<div>' + (a.ok ? '<span class="ok">✓ 提取正确</span>' : '<span class="no">✗ 提取失误（答案：' + esc(m.w) + '）</span>') +
           ' · <b style="font-family:var(--serif);font-size:1.15rem;cursor:pointer" data-open-id="' + esc(q.id) + '">' + esc(m.w) + '</b> ' +
@@ -1531,7 +1537,7 @@ footer{
       $('#fcFlipBtn').onclick = () => { fcFlipped = true; renderFlash(); speakById(m.id, 'word'); };
     } else {
       el.innerHTML = fullCardHTML(m.id, false) +
-        (isLeech ? '<div class="meta" style="margin-top:10px;color:var(--brass)">💡 顽固词提示：闪卡自评「会」可推进复习间隔；最终脱帽毕业仍需在「🎯 智能三阶攻坚」通过 1 次拼写或手填主动提取。</div>' : '') +
+        (isLeech && it.ch!==EXAM.id ? '<div class="meta" style="margin-top:10px;color:var(--brass)">💡 顽固词提示：闪卡自评「会」可推进复习间隔；最终脱帽毕业仍需在「🎯 智能三阶攻坚」通过 1 次拼写或手填主动提取。</div>' : '') +
         '<div class="marks" id="fcMarks">' +
           '<button type="button" class="m-ok" data-fc-m="ok">会 · 记得准<small>快捷键 1</small></button>' +
           '<button type="button" class="m-mid" data-fc-m="mid">模糊 · 犹豫了<small>快捷键 2</small></button>' +
@@ -1705,8 +1711,9 @@ footer{
           '<div style="font-size:.87rem;margin-top:5px"><span class="pos">' + esc(m.pos) + '</span>' + esc(m.zh) + '</div>' +
           (m.confuse ? '<div class="confuse-box" style="margin-top:6px;padding:5px 9px;font-size:.79rem"><b>⚠️ 易混：</b>' + esc(m.confuse) + '</div>' : '') +
           '<div class="row" style="margin-top:7px;gap:6px">' +
-            (!it.graduated ? '<span class="meta">连对 ' + streakDotsHTML(it) + ' (' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ') · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '缺拼写/手填') + '</span>' : '') +
-            '<span class="meta">易度 ' + (it.ease || 2.3).toFixed(2) + ' · 下次 ' + esc(it.due || '今天') + '</span>' +
+            (!it.graduated ? it.ch===EXAM.id ? '<span class="meta">答对一次即通过</span>' : '<span class="meta">连对 ' + streakDotsHTML(it) + ' (' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ') · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '缺拼写/手填') + '</span>' : '') +
+            (it.ch===EXAM.id && it.graduated ? '<span class="meta">已掌握 · 可主动复习</span>' :
+             '<span class="meta">易度 ' + (it.ease || 2.3).toFixed(2) + ' · 下次 ' + esc(it.due || '今天') + '</span>') +
             errTags +
           '</div>' +
         '</div>' +

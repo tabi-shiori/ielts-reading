@@ -6,7 +6,7 @@ const {root,catalog,device,server,config,fixed}=require('./harness.cjs');
 const {fakeSpreadsheet}=require('./sheets.cjs');
 function init(opts) {
   const d=device(opts);
-  for (const name of ['davies','model']) {
+  for (const name of ['davies','model','practice']) {
     const f=path.join(root,'exams',name+'.js');
     vm.runInNewContext(fs.readFileSync(f,'utf8'),d.env,{filename:f});
   }
@@ -19,10 +19,10 @@ function init(opts) {
 }
 
 async function checks() {
-  const d=init(), entries=d.list(), active=entries.filter(x=>x.active), extras=entries.filter(x=>x.optional);
+  const d=init(), entries=d.list(), active=entries.filter(x=>x.active);
   assert.equal(entries.length,76);
-  assert.equal(active.length,59);
-  assert.equal(extras.length,17);
+  assert.equal(active.length,76);
+  assert.ok(entries.every(w=> !('extra' in w) && !('optional' in w) && w.syn));
   assert.equal(new Set(entries.map(r=>r.key)).size,76);
   assert.equal(d.wb.KNOWN_CHAPTERS.length,catalog.totalChapters);
   assert.equal(d.wb.resolveChapter('exam').key,d.wb.EXAM.key);
@@ -53,7 +53,7 @@ async function checks() {
   assert.ok(d.book.match('ART GALLERIES',d.word('art gallery'),true));
   assert.ok(!d.book.match('art gallery',d.word('art gallery'),true));
   assert.ok(!d.book.match('assume',d.word('amass')));
-  console.log('✓ 59 + 17, correct contexts, clozes, variants, recorded audio and synonym choices');
+  console.log('✓ 76 in one list, correct contexts, clozes, variants, recorded audio and synonym choices');
   d.wb.updateExam({include:['mining']});
   d.miss('MINING','round1');
   d.miss('mining','round1');
@@ -62,11 +62,83 @@ async function checks() {
   assert.equal(d.wb.getStats().leech,1);
   assert.equal(d.word('mining').count,1);
   d.wb.updateExam({exclude:['mining']});
-  assert.equal(d.wb.getStats().leech,0);
+  assert.equal(d.wb.getStats().leech,1);
+  assert.ok(d.word('mining').active);
   d.wb.updateExam({include:['mining']});
   assert.equal(d.wb.getStats().leech,1);
   assert.equal(d.items()['exam::mining'].lapses,2);
-  console.log('✓ optional inclusion, paused history and per-round scoring independent of source count');
+  console.log('✓ old switches ignored, preserved history and per-round scoring independent of source count');
+  const both=init();
+  const mixed=both.env.ExamPractice, deck=mixed.createDecks();
+  const opts={scope:'all',view:'learn',type:'meaning',range:'pending',amount:'10'};
+  const statuses=()=>both.get(both.wb.EXAM.key)?.states||{};
+  const makePlan=(overrides={})=>deck.plan(both.list(),statuses(),{...opts,...overrides});
+  const firstPlan=makePlan(), firstDraw=deck.draw(firstPlan,statuses());
+  assert.equal(firstDraw.length,10);
+  // A user may leave after the first answer. The other nine were never submitted.
+  deck.commit(firstPlan,[firstDraw[0]]);
+  assert.equal(makePlan().unseen,75);
+  const results=entries.slice(3).map(w=>({word:w.word,result:'ok',modality:'meaning'}));
+  both.wb.recordBatch('exam',results,{syncChapter:true,roundId:'initial'});
+  for(const type of ['meaning','reverse','listen','syn','spell','cloze','typed']){
+    const p=makePlan({type,view:'test'});
+    assert.equal(p.count,3);
+    assert.equal(p.remaining,3);
+    assert.deepEqual([...deck.draw(p,statuses())].map(w=>w.key).sort(),[...entries.slice(0,3)].map(w=>w.key).sort());
+  }
+  both.setTime(fixed+31*86400000);
+  assert.equal(makePlan({type:'listen'}).count,3);
+  both.wb.recordBatch('exam',entries.slice(0,3).map(w=>({word:w.key,result:'ok',modality:'listen'})),{syncChapter:true,roundId:'rest'});
+  assert.equal(makePlan().count,0);
+  assert.equal(makePlan({view:'test'}).count,0);
+  assert.equal(makePlan({range:'all',amount:'all'}).count,76);
+  // Even an old "switched off" item should be available on another device.
+  both.wb.updateExam({exclude:['mining','precise','if not … then …','Old Master']});
+  both.miss('mining','lapse-a');
+  both.miss('mining','lapse-b');
+  assert.equal(makePlan({range:'missed'}).count,1);
+  assert.equal(both.wb.getStats().leech,1);
+  const oldSnap=both.wb.exportFullSnapshot();
+  const passed=both.wb.record('exam','mining','ok','meaning',{roundId:'first-success',syncChapter:true});
+  assert.equal(passed.justGraduated,true);
+  assert.equal(both.wb.getStats().activeTotal,0);
+  assert.equal(both.wb.isItemDue(passed.item,'2099-01-01'),false);
+  assert.equal(passed.item.activePass,0);
+  const fresh=init();
+  fresh.setTime(fixed+32*86400000);
+  fresh.wb.mergeFullSnapshot(both.wb.exportFullSnapshot());
+  fresh.wb.mergeFullSnapshot(oldSnap);
+  const saved=fresh.get(fresh.wb.EXAM.key).states;
+  assert.equal(fresh.list().filter(w=>w.active).length,76);
+  assert.equal(fresh.list().filter(w=>mixed.mastered(saved[w.key])).length,76);
+  assert.equal(fresh.items()['exam::mining'].lapses,2);
+  assert.equal(fresh.wb.getStats().activeTotal,0);
+  // Disk data from the previous release may still have graduated=false.
+  const stale=fresh.wb.loadStore();
+  stale.items['exam::mining'].graduated=false;
+  fresh.set(fresh.wb.WB_KEY,stale);
+  assert.equal(fresh.wb.getStats().activeTotal,0);
+  fresh.wb.record('exam','mining','pin','card');
+  assert.equal(fresh.wb.getStats().activeTotal,1);
+  fresh.wb.record('exam','mining','ok','card',{syncChapter:true,roundId:'pinned-check'});
+  assert.equal(fresh.wb.getStats().activeTotal,0);
+  for(const modality of ['meaning','listen','spell','syn','cloze','card']){
+    fresh.miss('fortune','bad-'+modality);
+    const result=fresh.wb.record('exam','fortune','ok',modality,{syncChapter:true,roundId:'good-'+modality});
+    assert.equal(result.justGraduated,true);
+    assert.equal(fresh.wb.getStats().activeTotal,0);
+  }
+  assert.equal(fresh.wb.requiredActive({ch:'ch15a'}),1);
+  assert.equal(fresh.wb.requiredStreak({ch:'ch15a',lapses:2}),3);
+  console.log('✓ 73 passed → exactly 3 targets across modes, zero after completion, one correct retry, sync and opt-in review');
+  // The same-clock case is not an offline tie: this device already saw the lapse.
+  const source=init(), dest=init();
+  source.miss('fortune','first-device');
+  dest.wb.mergeFullSnapshot(source.wb.exportFullSnapshot());
+  dest.wb.record('exam','fortune','ok','listen',{syncChapter:true,roundId:'second-device'});
+  source.wb.mergeFullSnapshot(dest.wb.exportFullSnapshot());
+  assert.equal(source.items()['exam::fortune'].graduated,true);
+  assert.equal(source.get(source.wb.EXAM.key).states.fortune.last,'ok');
   const first=init(), second=init();
   const original=first.add('Amass');
   second.add('AMASS','剑雅23 Test 2');
@@ -88,12 +160,12 @@ async function checks() {
     assert.equal(side.word('conference centre').count,2);
     assert.equal(side.word('be geared toward').count,2);
     assert.equal(side.list().length,76);
-    assert.equal(side.list().filter(x=>x.active).length,61);
+    assert.equal(side.list().filter(x=>x.active).length,76);
     assert.equal(side.items()['exam::impressionist'].lapses,2);
   }
   first.wb.updateExam({forget:original,exclude:['routinely']});
   first.wb.mergeFullSnapshot(a);
-  assert.ok(!first.word('routinely').active);
+  assert.ok(first.word('routinely').active);
   assert.equal(first.word('amass').count,5);
   const restored=init();
   await restored.wb.applySyncCode(await first.wb.generateSyncCode());
@@ -125,7 +197,7 @@ async function checks() {
     assert.equal(side.get('ielts-exam-v1').states.authority.last,'no');
     assert.equal(side.wb.syncStatus().dirty,false);
   }
-  console.log('✓ two-device Gist, optional choices and manual words sync separately from textbook namesakes');
+  console.log('✓ two-device Gist, legacy data and manual words sync separately from textbook namesakes');
   const sheet=fakeSpreadsheet();
   const one=init({net:sheet.net}), two=init({net:sheet.net});
   for (const side of [one,two]) {
@@ -141,7 +213,7 @@ async function checks() {
   for (const side of [one,two]) {
     assert.equal(side.word('amass').count,5);
     assert.equal(side.items()['exam::amass'].lapses,2);
-    assert.equal(side.list().filter(x=>x.active).length,61);
+    assert.equal(side.list().filter(x=>x.active).length,76);
   }
   console.log('✓ concurrent Sheets revision conflict, merged sources and selection, correct number of lapses');
 }

@@ -300,8 +300,8 @@ footer{
       <h3>真题生词本</h3>
       <div class="exam-topic"><div><b lang="en">The Davies Sisters</b><br><span style="font-size:.8rem">剑雅 21 · Test 1 · Passage 1</span></div>
         <img src="./exams/gallery.svg" alt="" width="124" height="50"></div>
-      <p>记下做题时遇到的生词。重复的词合并到同一张词卡，保留每次出现的试卷和语境。</p>
-      <div class="wb-metrics"><span>主考 <b>59</b> 词</span><span>备选 <b>17</b> 词</span><span>真题薄弱词 <b id="examWeak">0</b></span></div>
+      <p>同词合并，保留每次出现的试卷和语境。任一题型答对后，默认跳过这个词。</p>
+      <div class="wb-metrics"><span>本篇 <b>76</b> 词</span><span>真题薄弱词 <b id="examWeak">0</b></span></div>
     </div>
     <a class="exam-entry" href="./exams/">进入真题生词本 →</a>
   </section>
@@ -309,7 +309,7 @@ footer{
     <div>
       <div class="wb-kick"><span class="wbadge">CLOUD CLINIC</span><span>三阶复习 · 支持跨设备同步</span></div>
       <h3>薄弱词攻坚中心</h3>
-      <p>汇总 <strong>Ch.3–15A</strong> 和<strong>真题生词本</strong>的答错词与模糊词。错 2 次进入顽固词队列，跨轮次连对 3 次且至少一次手动拼写或填空正确即可攻克。</p>
+      <p>汇总 <strong>Ch.3–15A</strong> 和<strong>真题生词本</strong>的答错词与模糊词。真题词答对一次即通过。精读词错 2 次后需跨轮连对 3 次，其中至少一次手动拼写或填空正确。</p>
       <div class="wb-metrics">
         <span>🔴 高频顽固词 <b class="red" id="hubLeech">0</b></span>
         <span>🟠 易错/模糊 <b class="amb" id="hubFragile">0</b></span>
@@ -347,7 +347,7 @@ footer{
   </footer>
 </div>
 
-<script src="./shared/weakbook.js?v=5"></script>
+<script src="./shared/weakbook.js?v=6"></script>
 <script>
 const ITEMS = [
   // Current Series on this Hub

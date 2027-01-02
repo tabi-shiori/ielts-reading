@@ -44,7 +44,7 @@
       word, pos:'', ipa:'', zh:n.zh, source:marked, translation:'', page:n.page,
       example:use ? marked : '', exampleZh:'', options:use ? [gap] : [],
       syn:n.syn && WB.examKey(n.syn)!==WB.examKey(word) ? {prompt:n.syn} : null,
-      note:'', extra:false, variants:[], manual:true
+      note:'', variants:[], manual:true
     };
   }
 
@@ -60,10 +60,9 @@
       const key = WB.examKey(r.word);
       let group = groups.get(key);
       if (!group) {
-        group = {key, variantsBySource:[], records:[], optional:!!r.extra, active:true};
+        group = {key, variantsBySource:[], records:[], active:true};
         groups.set(key,group);
       }
-      if (!r.extra && !r.manual) group.optional = false;
       const audio = src.audio ? src.audio + '/' : '';
       const file = String(r.id || 0).padStart(2,'0')+'.mp3';
       const variant = {...r, sourceId:src.id, sourceLabel:src.label, key,
@@ -91,7 +90,7 @@
     }
     for (const g of groups.values()) {
       g.sources = [...new Set(g.records.map(r=>r.sourceId))];
-      g.active = g.optional ? store.exam?.choices[g.key]?.on === true : !WB.examPaused(store,g.key);
+      g.active = !g.variantsBySource[0].manual || !WB.examPaused(store,g.key);
     }
     return {sources,groups};
   }
@@ -111,7 +110,7 @@
       rows.push({...row, key:g.key, word:firstRow.word, audio:firstRow.audio || row.audio,
         variants:[...new Set([...(firstRow.variants||[]),...(r.variants||[])])],
         records:g.records, count:g.records.length, sources:g.sources,
-        active:g.active, optional:g.optional, builtIn:!firstRow.manual,
+        active:g.active, builtIn:!firstRow.manual,
         senses:[...new Set(g.variantsBySource.map(v=>v.zh))]});
     }
     return rows;

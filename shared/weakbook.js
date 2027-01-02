@@ -129,8 +129,19 @@
     persist(store,{},true);
     return id;
   }
+  // Only the first release let readers switch these 17 built-ins off. Ignore
+  // those old switches, even on the hub and chapters that don't load the paper.
+  // Keep tombstones for deleted personal entries and leave backups intact.
+  const retiredExamSwitches = new Set([
+    'mining', 'come into', 'purpose', 'purchase',
+    'art dealer', 'old master', 'in relative terms', 'if not … then …',
+    'precise', 'occupied', 'acquire', 'on display',
+    'unlikely', 'rely on', 'venue', 'routinely',
+    'institution'
+  ]);
   function examPaused(store,word) {
-    return store.exam?.choices[examKey(word)]?.on === false;
+    const key=examKey(word);
+    return !retiredExamSwitches.has(key) && store.exam?.choices[key]?.on === false;
   }
 
 
@@ -207,11 +218,12 @@
   }
 
   function requiredStreak(it) {
+    if (it?.ch===EXAM.id) return 1;
     return isLeechEntry(it) ? 3 : 2;
   }
 
   function requiredActive(it) {
-    return 1;
+    return it?.ch===EXAM.id ? 0 : 1;
   }
 
   function getTier(it) {
@@ -223,7 +235,8 @@
   }
 
   function isItemDue(it, todayStr) {
-    if (!it || it.removed) return false;
+    // Voluntary review dates in the exam notebook never create compulsory tasks.
+    if (!it || it.removed || (it.ch===EXAM.id && it.graduated)) return false;
     var td = todayStr || today();
     if (!it.graduated) return !it.due || it.due <= td;
     return !!it.due && it.due <= td;
@@ -301,6 +314,11 @@
     };
   }
   function checkGate(it) {
+    // A pin after a pass is an explicit request to practise this word again.
+    if (it.ch===EXAM.id) {
+      it.graduated=!it.removed && !it.pinned && it.last==='ok';
+      return it;
+    }
     if (it.removed || it.last !== 'ok' || it.streak < requiredStreak(it) || !it.activePass) {
       it.graduated = false;
     }
@@ -485,7 +503,7 @@
     }
     for (const row of log.rows) advance(it,row);
     it.log = log;
-    return it;
+    return ch.id===EXAM.id ? checkGate(it) : it;
   }
   function validateLog(raw, ch, word) {
     requireValue(dict(raw) && Array.isArray(raw.rows) && raw.rows.length <= MAX_TAIL);
@@ -671,6 +689,13 @@
     const store = localJSON(WB_KEY,null);
     if (store) {
       if (!dict(store.items) || store.version !== 2) throw localError('未知的本机进度版本');
+      // v2 stored the old textbook graduation flag on this device. Reinterpret
+      // completed exam retries without rewriting the original answer history.
+      for (const it of Object.values(store.items)) {
+        if (it?.ch!==EXAM.id || it.removed || it.graduated || it.last!=='ok') continue;
+        if (it.pinned && it.log?.rows?.at(-1)?.[2]==='ok') it.pinned=false;
+        checkGate(it);
+      }
       return store;
     }
     backupBeforeMigration();
@@ -874,7 +899,12 @@
       const opts={...options,...answer.options};
       const prev=chapter.states[word];
       const minTime = (store.resets[ch.key] || 0) + 1;
-      opts.timestamp=Math.max(opts.timestamp || Date.now(),minTime);
+      // A retry after receiving another device's answer is causally later
+      // even if the clocks agree to the millisecond. Independent offline ties
+      // still use the normal mistake-first conflict rule.
+      const seenTime=ch===EXAM && !opts.timestamp
+        ? Math.max(prev?.t || 0,store.items[makeId(ch.id,word)]?.updatedAt || 0)+1 : 0;
+      opts.timestamp=Math.max(opts.timestamp || Date.now(),minTime,seenTime);
       const res=appendAnswer(store,ch,word,result,mod,opts);
       results.push(res);
       if (res && res.duplicate) continue;
