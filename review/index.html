@@ -161,7 +161,7 @@ nav.tabs button.on{color:var(--ink);border-color:var(--red);font-weight:700}
   padding:13px 15px;margin-bottom:16px;
 }
 .ctrl-grid label{display:flex;flex-direction:column;gap:4px;font-size:.74rem;font-weight:700;color:var(--muted)}
-.ctrl-grid select,.fbar select,.fbar input[type="search"],.cloud-in{
+.ctrl-grid select,.fbar select,.fbar input[type="search"],#lgSource,.cloud-in{
   font:inherit;font-size:.84rem;font-weight:600;color:var(--ink);
   background:var(--card);border:1px solid var(--line-strong);border-radius:9px;
   padding:8px 10px;width:100%;outline:none;
@@ -304,6 +304,11 @@ nav.tabs button.on{color:var(--ink);border-color:var(--red);font-weight:700}
   background:var(--soft);color:var(--ink2);border:1px solid var(--line);
 }
 .lex-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0}
+.ctrl-grid label,.fbar>*{min-width:0}
+.ch-chip,.lex-main,.pop,.choice,.qprompt,#flashBox,.remedy{overflow-wrap:anywhere;max-width:100%}
+#examFilters:not([hidden]){display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+#lgSource{flex:1 1 230px;min-width:0;max-width:100%;text-overflow:ellipsis}
+#lgTrain{min-height:39px}
 
 /* ---- Cloud Sync & Principles ---- */
 .cloud-card [hidden],#t-cloud [hidden]{display:none!important}
@@ -405,6 +410,7 @@ footer{
       <div class="crumb">IELTS Vocabulary · Weak-Word &amp; Leech Cloud Clinic</div>
       <div class="top-actions">
         <a href="../" class="pill-link">← 全书总目录</a>
+        <a href="../exams/" class="pill-link">真题生词本</a>
         <button type="button" class="pill-link" id="cloudTopBtn">☁️ 仅本机保存</button>
         <button type="button" class="pill-link" id="spdBtn">🔊 语速 1.0×</button>
       </div>
@@ -413,7 +419,7 @@ footer{
       <h1>薄弱词与顽固错词云端攻坚中心</h1>
       <span class="sub-serif">Active Retrieval &amp; Leech Clinic</span>
     </div>
-    <p class="intro">已收录 <strong>Ch.3–15A</strong> 共 22 期。本站 7 期逐题记录，早期 15 期从同一浏览器导入最近一次学习状态。累计错 2 次进入顽固词队列，<strong>跨轮次连对 3 次</strong>，其中至少一次手动拼写或填空正确，即可攻克。</p>
+    <p class="intro">汇总<strong>真题生词本</strong>和 <strong>Ch.3–15A</strong> 共 22 期精读的薄弱词。本站 7 期逐题记录，早期 15 期从同一浏览器导入最近一次学习状态。累计错 2 次进入顽固词队列，<strong>跨轮次连对 3 次</strong>，其中至少一次手动拼写或填空正确，即可攻克。</p>
     <div class="stats-grid">
       <button type="button" class="st-card leech" data-jump-tier="leech">
         <div class="st-k">🔴 高频顽固词 · LEECH</div>
@@ -508,6 +514,10 @@ footer{
           </select>
           <input type="search" id="lgSearch" placeholder="搜英文、中文释义、搭配...">
         </div>
+        <div id="examFilters" hidden style="margin-bottom:12px">
+          <select id="lgSource" aria-label="按试卷筛选"></select>
+          <button class="btn small" id="lgTrain" type="button">练习真题薄弱词 →</button>
+        </div>
         <div class="meta" id="lgSummary" style="margin-bottom:10px"></div>
         <div id="lgList"></div>
       </div>
@@ -565,7 +575,7 @@ footer{
 
       <div class="card cloud-card">
         <h3>本机备份与恢复</h3>
-        <p>全站备份含薄弱词、章节进度和阅读成绩。同步码可重复使用，和 JSON 一样含学习数据，请妥善保管。导入前建议先下载当前版本。</p>
+        <p>全站备份含薄弱词、章节进度、阅读成绩、真题手记与备选设置。同步码可重复使用，和 JSON 一样含学习数据，请妥善保管。导入前建议先下载当前版本。</p>
         <div class="row">
           <button type="button" class="btn" id="dlSnapBtn">下载全站 JSON</button>
           <button type="button" class="btn ghost" id="dlMigrationBtn" hidden>下载升级前的副本</button>
@@ -642,7 +652,9 @@ footer{
 <div id="toast"></div>
 
 <script src="./catalog.js?v=22"></script>
-<script src="../shared/weakbook.js?v=4"></script>
+<script src="../shared/weakbook.js?v=5"></script>
+<script src="../exams/davies.js?v=1"></script>
+<script src="../exams/model.js?v=1"></script>
 <script>
 (function(){
   'use strict';
@@ -665,6 +677,33 @@ footer{
     if (!CH_META[c.id]) CH_META[c.id] = { id: c.id, key: c.key, tag: c.tag, title: c.title, pages: c.pages, url: WB.chapterHref(c, 'review'), isLocal: !!c.localSlug };
   });
 
+  // The textbook catalog remains unchanged. The live exam index also knows user-added notes.
+  const EXAM = WB.EXAM;
+  CH_META[EXAM.id] = {...EXAM, url:WB.chapterHref(EXAM,'review'), isLocal:true};
+  let examMeta, examIndex;
+  let sourceMeta = new Map();
+  function indexBySource(id) {
+    sourceMeta = new Map();
+    if (id==='all') return;
+    for (const row of window.ExamBook.list(examIndex,id)) {
+      const m=window.ExamBook.toReview(row);
+      sourceMeta.set(m.id,m);
+    }
+  }
+  function refreshExams() {
+    examIndex = window.ExamBook.build();
+    examMeta = new Map();
+    for (const row of window.ExamBook.list(examIndex)) {
+      const m = window.ExamBook.toReview(row);
+      m.examSources = row.sources;
+      examMeta.set(m.id,m);
+    }
+    const sel=$('#lgSource'), prev=sel.value;
+    sel.innerHTML='<option value="all">全部试卷</option>'+Array.from(examIndex.sources.values(),s=>
+      '<option value="'+esc(s.id)+'">'+esc(s.label+(s.title?' · '+s.title:''))+'</option>').join('');
+    if (examIndex.sources.has(prev)) sel.value=prev;
+  }
+  refreshExams();
   const WORD_META = {};
   const WORDS_BY_CH = {};
   const WORDS_BY_LEMMA = {};
@@ -686,6 +725,10 @@ footer{
   });
 
   function getMeta(id, fallbackIt) {
+    if (id && id.startsWith('exam::')) {
+      if (!$('#t-ledger').classList.contains('hidden') && sourceMeta.has(id)) return sourceMeta.get(id);
+      return examMeta.get(id) || {id,ch:EXAM.id,w:fallbackIt?.w || id.slice(6),pos:'',zh:'此词的来源已移出',isPlaceholder:true};
+    }
     if (WORD_META[id]) return WORD_META[id];
     const dc = WB.getDynamicMetaCache();
     if (dc[id]) { registerWordMeta(dc[id]); return dc[id]; }
@@ -810,6 +853,7 @@ footer{
 
   function matchSpell(input, m) {
     const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (m.ch === EXAM.id) return [m.w,...(m.alts || [])].some(w=>WB.examKey(w)===WB.examKey(input));
     const v = norm(input);
     if (!v) return false;
     if (v === norm(m.w)) return true;
@@ -875,7 +919,7 @@ footer{
     const td = new Date().toISOString().slice(0, 10);
     let priorityN = 0;
     Object.values(store.items).forEach(it => {
-      if (!it || it.removed || it.graduated) return;
+      if (!it || it.removed || it.graduated || (it.ch===EXAM.id && !examMeta.get(it.id)?.examActive)) return;
       if (WB.isLeechEntry(it) || WB.isItemDue(it)) priorityN++;
     });
     const opts = [
@@ -885,6 +929,10 @@ footer{
       ['due_all', '📅 今日全部到期词（含已攻克复盘 · ' + st.dueNow + ' 词）'],
       ['graduated', '🟢 已攻克错词档案抽检（' + st.graduated + ' 词）']
     ];
+    opts.push(['ch:exam', '真题生词本（待攻克 '+(st.byChapter.exam?.active || 0)+'）']);
+    if (examIndex.sources.size>1) for (const src of examIndex.sources.values()) {
+      opts.push(['paper:'+src.id, '真题 · '+src.label]);
+    }
     (CAT.chapters || []).forEach(c => {
       const bc = st.byChapter[c.id];
       if (bc && (bc.active > 0 || bc.graduated > 0)) {
@@ -898,7 +946,8 @@ footer{
   function populateLedgerChapters(st) {
     const sel = $('#lgChapter');
     const prev = sel.value || 'all';
-    let html = '<option value="all">全部章节（' + (CAT.totalChapters || 22) + ' 期 · ' + (CAT.totalWords || 1742).toLocaleString() + ' 词）</option>';
+    let html = '<option value="all">全部来源（精读及真题）</option>'+
+      '<option value="exam">真题生词本 · 薄弱 '+(st.byChapter.exam?.active || 0)+'</option>';
     (CAT.chapters || []).forEach(c => {
       const bc = st.byChapter[c.id];
       const tag = bc && (bc.active || bc.graduated) ? ' · 薄弱 ' + bc.active : '';
@@ -936,6 +985,7 @@ footer{
 
   // ---------- Word Card Modal ----------
   function pageLabel(m, ch) {
+    if (m.ch===EXAM.id) return m.sourceLabel ? ' · '+esc(m.sourceLabel)+' · 出现 '+m.times+' 次' : '';
     if (m.page) return ' · p.' + String(m.page).padStart(3, '0');
     return ch.pages ? ' · ' + esc(ch.pages) : '';
   }
@@ -964,14 +1014,14 @@ footer{
       '<div class="row" style="margin-top:6px;gap:6px"><span class="ch-chip">' + esc(ch.tag + ' ' + ch.title) + pageLabel(m, ch) + '</span>' +
       tierHTML +
       (it && !it.removed && !it.graduated ? '<span class="meta">连对 ' + (it.streak || 0) + '/' + WB.requiredStreak(it) + ' · ' + ((it.activePass || 0) > 0 ? '主动产出 ✓' : '待拼写/手填认证') + '</span>' : '') +
-      '<a class="linkbtn" href="' + esc(chapterJumpUrl(m)) + '"' + (ch.isLocal ? '' : ' target="_blank" rel="noopener"') + ' style="margin-left:auto">↗ 回原章定位</a></div>' +
+      '<a class="linkbtn" href="' + esc(chapterJumpUrl(m)) + '"' + (ch.isLocal ? '' : ' target="_blank" rel="noopener"') + ' style="margin-left:auto">' + (m.ch===EXAM.id?'↗ 真题词卡':'↗ 回原章定位') + '</a></div>' +
       '<div class="sense-list">' + senses.map(([p, z]) => '<div class="sense-row">' + (p ? '<span class="pos">' + esc(p) + '</span>' : '') + '<span>' + esc(z) + '</span></div>').join('') + '</div>';
 
     if (m.book_zh && m.book_zh !== m.zh) {
       h += '<div class="meta" style="margin-top:6px">📌 核心释义：' + esc(m.book_zh) + '</div>';
     }
     if (m.ctxSent) {
-      h += '<div class="ctx-quote"><div class="meta" style="font-family:var(--sans);margin-bottom:3px">📖 原章正文语境' + (m.ctxSec ? '（§' + esc(m.ctxSec) + '）' : '') + (m.hint ? ' · 句内义：' + esc(m.hint) : '') + '</div>' + formatCtxSent(m.ctxSent) + '</div>';
+      h += '<div class="ctx-quote"><div class="meta" style="font-family:var(--sans);margin-bottom:3px">' + (m.ch===EXAM.id?'真题语境':'📖 原章正文语境') + '' + (m.ctxSec ? '（§' + esc(m.ctxSec) + '）' : '') + (m.hint ? ' · 句内义：' + esc(m.hint) : '') + '</div>' + formatCtxSent(m.ctxSent) + '</div>';
     }
     if (m.synonyms && m.synonyms.length) {
       h += '<div class="lbl">同义替换 / IELTS Paraphrase</div><div class="syn">' + m.synonyms.map(s => '<span>' + esc(s) + '</span>').join('') + '</div>';
@@ -1041,7 +1091,12 @@ footer{
 
   function getPoolItems(scope) {
     const store = WB.scanOriginChapters();
-    const list = Object.values(store.items).filter(it => { if (!it || it.removed) return false; const m = getMeta(it.id, it); return m && !m.isPlaceholder; });
+    const list = Object.values(store.items).filter(it => {
+      if (!it || it.removed) return false;
+      if (it.ch===EXAM.id) return examMeta.get(it.id)?.examActive;
+      const m = getMeta(it.id, it);
+      return m && !m.isPlaceholder;
+    });
     let filtered = [];
     if (scope === 'priority') {
       filtered = list.filter(it => !it.graduated && (WB.isLeechEntry(it) || WB.isItemDue(it)));
@@ -1054,10 +1109,13 @@ footer{
       filtered = list.filter(it => WB.isItemDue(it));
     } else if (scope === 'graduated') {
       filtered = list.filter(it => it.graduated);
+    } else if (scope.startsWith('paper:')) {
+      const paper=scope.slice(6);
+      filtered=list.filter(it=>it.ch===EXAM.id && examMeta.get(it.id)?.examSources.includes(paper) && !it.graduated);
     } else if (scope.startsWith('ch:')) {
       const cid = scope.slice(3);
       filtered = list.filter(it => it.ch === cid && !it.graduated);
-      if (!filtered.length) filtered = list.filter(it => it.ch === cid);
+      if (!filtered.length && cid!==EXAM.id) filtered = list.filter(it => it.ch === cid);
     }
     // Sort by weakScore descending, with slight random jitter for cross-chapter interleaving
     filtered.sort((a, b) => (WB.computeWeakScore(b) - WB.computeWeakScore(a)) || ((b.updatedAt || 0) - (a.updatedAt || 0)));
@@ -1084,7 +1142,12 @@ footer{
   }
 
   function buildQuestionForItem(it, mode) {
-    const m = getMeta(it.id, it);
+    let m = getMeta(it.id, it);
+    const scope = $('#arScope').value;
+    if (m.ch===EXAM.id && scope.startsWith('paper:')) {
+      const row=window.ExamBook.list(examIndex,scope.slice(6)).find(w=>w.key===it.w);
+      if (row) m=window.ExamBook.toReview(row);
+    }
     const reqS = WB.requiredStreak(it);
     let qType = mode === 'typedCloze' ? 'cloze' : mode;
 
@@ -1135,7 +1198,7 @@ footer{
         if ((x.synonyms || []).includes(synPrompt)) return false;
         return !synPrompt.split(/[\s-]+/).some(t => t.length >= 4 && stem5(t) === stem5(x.w));
       })).slice(0, 3);
-      const opts = shuffle([m.w].concat(dMetas.map(x => x.w)));
+      const opts = shuffle([m.w].concat(m.synOptions?.length===3 ? m.synOptions : dMetas.map(x => x.w)));
       return {
         id: m.id, it, m, qType: 'syn', modality: 'syn', synPrompt, opts,
         stageLabel: 'Stage 2 · 雅思阅读同义替换提取', stageClass: 's2'
@@ -1197,15 +1260,19 @@ footer{
     const st = WB.getStats(store);
 
     if (!arena || !arena.qs.length) {
+      if ($('#arScope').value==='ch:exam' || $('#arScope').value.startsWith('paper:')) {
+        el.innerHTML='<div class="empty-box">当前范围没有待攻坚的真题词。<a class="linkbtn" href="../exams/">去做真题词汇自测 ↗</a></div>';
+        return;
+      }
       const hasAny = st.totalTracked > 0;
       el.innerHTML = '<div class="empty-box">' +
         '<h3>' + (st.activeTotal === 0 && hasAny ? '🎉 当前待攻坚队列已全部清零！' : '开始收集薄弱词') + '</h3>' +
         '<p>' + (st.activeTotal === 0 && hasAny
           ? '你目前已累计攻克 <b>' + st.graduated + '</b> 个历史易错词。可切换上方范围抽检「🟢 已攻克错词档案」，或回各章节继续推进新精读。'
-          : '在 Ch.12A–15A 答错或标为模糊的词会自动加入队列。Ch.3–11 按本机最近状态导入。也可以先做一轮<b>跨章盲抽 15 词摸底</b>。') + '</p>' +
+          : '在真题生词本和 Ch.12A–15A 答错或标为模糊的词会自动加入队列。Ch.3–11 按本机最近状态导入。也可以先做一轮<b>跨章盲抽 15 词摸底</b>。') + '</p>' +
         '<div class="row" style="justify-content:center;gap:10px">' +
           '<button type="button" class="btn red" id="scrModernBtn">⚡ 盲抽本站 Ch.12A–15A（15 词摸底）</button>' +
-          '<button type="button" class="btn ghost" id="scrAllBtn">🌐 盲抽全站已上线全部词库（15 词摸底）</button>' +
+          '<button type="button" class="btn ghost" id="scrAllBtn">🌐 盲抽全书精读词库（15 词摸底）</button>' +
           '<button type="button" class="btn ghost" id="goCatBtn">➕ 手动挑词入库</button>' +
         '</div></div>';
       $('#scrModernBtn').onclick = () => startDiagnosticScreener(true);
@@ -1350,7 +1417,7 @@ footer{
           (m.ipa ? '<span class="ipa">' + esc(m.ipa) + '</span> ' : '') +
           '<button type="button" class="btn small ghost" data-say-id="' + esc(q.id) + '" data-say-kind="' + (q.qType === 'cloze' ? 'cloze' : 'word') + '">🔊 ' + (q.qType === 'cloze' ? '听整句' : '朗读') + '</button></div>' +
           '<div class="row"><button type="button" class="linkbtn" data-open-id="' + esc(q.id) + '">完整词卡</button>' +
-          '<a class="linkbtn" href="' + esc(chapterJumpUrl(m)) + '"' + (ch.isLocal ? '' : ' target="_blank" rel="noopener"') + '>↗ 回原章</a></div>' +
+          '<a class="linkbtn" href="' + esc(chapterJumpUrl(m)) + '"' + (ch.isLocal ? '' : ' target="_blank" rel="noopener"') + '>' + (m.ch===EXAM.id?'↗ 真题词卡':'↗ 回原章') + '</a></div>' +
         '</div>' +
         '<div style="font-size:.88rem;margin-top:6px"><span class="pos">' + esc(m.pos) + '</span>' + esc(m.zh) + '</div>' +
         (q.qType === 'cloze' && q.cloze.zh ? '<div class="meta" style="margin-top:4px">句意：' + esc(q.cloze.zh) + '</div>' : '') +
@@ -1370,7 +1437,7 @@ footer{
         const submitSpell = () => {
           if (!inp.value.trim()) { inp.focus(); return; }
           const target = q.typed && q.cloze.form && q.cloze.form.toLowerCase() !== m.w.toLowerCase()
-            ? { w: q.cloze.form } : m;
+            ? { w: q.cloze.form, ch:m.ch } : m;
           handleArenaAnswer(inp.value, matchSpell(inp.value, target));
         };
         $('#arSpellBtn').onclick = submitSpell;
@@ -1515,6 +1582,14 @@ footer{
 
   // ---------- TAB 3: DIAGNOSTIC LEDGER & MANUAL ADD ----------
   let lgTier = 'active';
+  $('#lgSource').onchange=renderLedger;
+  $('#lgTrain').onclick=()=>{
+    const id=$('#lgSource').value;
+    $('#arScope').value=id==='all' || examIndex.sources.size===1 ? 'ch:exam' : 'paper:'+id;
+    switchTab('arena');
+    startArena();
+    $('#tabs').scrollIntoView({block:'start'});
+  };
 
   $('#lgTiers').addEventListener('click', e => {
     const b = e.target.closest('button');
@@ -1529,13 +1604,17 @@ footer{
   function renderLedger() {
     const store = WB.scanOriginChapters();
     const chFilter = $('#lgChapter').value;
+    $('#examFilters').hidden=chFilter!==EXAM.id;
+    const source=chFilter===EXAM.id?$('#lgSource').value:'all';
+    indexBySource(source);
+    const matchesSource = m => source==='all' || m?.examSources?.includes(source);
     const errFilter = $('#lgErr').value;
     const sortBy = $('#lgSort').value;
     const q = $('#lgSearch').value.trim().toLowerCase();
 
     if (lgTier === 'catalog') {
-      // Full 1,261-word search & manual pin mode
-      let cList = ALL_WORDS.filter(m => {
+      const exams=Array.from(examMeta.values()).filter(m=>m.examActive && matchesSource(m)).map(m=>sourceMeta.get(m.id) || m);
+      let cList = (chFilter===EXAM.id ? exams : ALL_WORDS.concat(exams)).filter(m => {
         if (chFilter !== 'all' && m.ch !== chFilter) return false;
         if (!q) return true;
         const hay = [m.w, m.zh, m.book_zh || '', m.colloc || '', (m.synonyms || []).join(' ')].join(' ').toLowerCase();
@@ -1569,6 +1648,7 @@ footer{
 
     let rows = Object.values(store.items).filter(it => {
       if (!it || it.removed) return false;
+      if (it.ch===EXAM.id && (!examMeta.get(it.id)?.examActive || !matchesSource(examMeta.get(it.id)))) return false;
       const tier = WB.getTier(it);
       if (lgTier === 'active' && it.graduated) return false;
       if (lgTier === 'leech' && tier !== 'leech') return false;
@@ -1593,7 +1673,7 @@ footer{
       return WB.computeWeakScore(b) - WB.computeWeakScore(a);
     });
 
-    $('#lgSummary').textContent = '共筛选出 ' + rows.length + ' 个词条（点击词头可查看完整真经词卡与学习例句）';
+    $('#lgSummary').textContent = '共筛选出 ' + rows.length + ' 个词条（点词头查看词卡）';
     if (!rows.length) {
       $('#lgList').innerHTML = '<div class="empty-box" style="padding:18px"><p class="meta">当前筛选条件下暂无词条。你可切换到「➕ 全站词库检索手动加词」挑选重点词，或在「🎯 智能三阶攻坚」做一轮摸底筛查。</p></div>';
       return;
@@ -1617,7 +1697,7 @@ footer{
       return '<div class="lex-item">' +
         '<div class="lex-main">' +
           '<div class="row" style="gap:6px">' +
-            '<span class="lex-w" data-open-id="' + esc(it.id) + '">' + esc(it.w) + '</span>' +
+            '<span class="lex-w" data-open-id="' + esc(it.id) + '">' + esc(m.w) + '</span>' +
             (m.ipa ? '<span class="ipa">' + esc(m.ipa) + '</span>' : '') +
             '<span class="ch-chip">' + esc(ch.tag) + pageLabel(m, ch) + '</span>' +
             tierBadge +
@@ -1633,7 +1713,7 @@ footer{
         '<div class="lex-side">' +
           '<div class="row">' +
             '<button type="button" class="btn small ghost" data-say-id="' + esc(it.id) + '" data-say-kind="word">🔊</button>' +
-            '<a class="btn small ghost" href="' + esc(chapterJumpUrl(m)) + '"' + (ch.isLocal ? '' : ' target="_blank" rel="noopener"') + '>↗ 原章</a>' +
+            '<a class="btn small ghost" href="' + esc(chapterJumpUrl(m)) + '"' + (ch.isLocal ? '' : ' target="_blank" rel="noopener"') + '>' + (m.ch===EXAM.id?'↗ 真题词卡':'↗ 原章') + '</a>' +
             '<button type="button" class="btn small ghost" data-rem-id="' + esc(it.id) + '" title="从薄弱词账本移出">移出</button>' +
           '</div>' +
         '</div></div>';
@@ -1691,6 +1771,7 @@ footer{
     updateSyncStatus();
   }
   function refreshAfterMerge() {
+    refreshExams();
     refreshDashboard();
     // A background transfer must not replace a prompt, typed answer or score.
     if (!arena || !arena.qs.length) startArena();
@@ -1844,7 +1925,16 @@ footer{
 
   // ---------- Boot ----------
   refreshDashboard();
+  if (location.hash==='#exam') $('#arScope').value='ch:exam';
   startArena();
+  if (location.hash==='#exam') {
+    $('#lgChapter').value=EXAM.id;
+    switchTab('ledger');
+    $('#tabs').scrollIntoView({block:'start'});
+  } else if (location.hash==='#cloud') {
+    switchTab('cloud');
+    $('#tabs').scrollIntoView({block:'start'});
+  }
 })();
 </script>
 </body>

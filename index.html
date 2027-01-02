@@ -225,6 +225,25 @@ footer{
 @media(max-width:780px){
   .wb-banner{grid-template-columns:1fr}
 }
+.exam-entry{display:inline-flex;justify-content:center;color:white;text-decoration:none;font-weight:700;font-size:.89rem}
+ /* The exam notebook stays outside the chapter count. */
+.study-tools{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-bottom:26px}
+.study-tools .wb-banner{margin:0;padding:18px;display:flex;flex-direction:column;gap:13px;align-items:stretch;justify-content:space-between}
+.study-tools .wb-kick{flex-wrap:wrap;letter-spacing:.03em}
+.study-tools .wb-cta,.exam-entry{width:100%;border-radius:10px;padding:10px}
+.study-tools .wb-metrics{gap:5px}
+.study-tools .wb-metrics span{font-size:.74rem;padding:2px 7px}
+.study-tools .wb-banner h3{font-size:1.13rem}
+.study-tools .wb-banner p{font-size:.86rem}
+.exam-banner{border-left-color:#204978;position:relative}
+.exam-top,.exam-banner .wb-kick,.exam-banner .wb-metrics b{color:#204978}
+.exam-top{background:#e9f0f7;border-color:#c8d7e6}
+.exam-banner .wb-kick .wbadge,.exam-banner .exam-entry{background:#204978;box-shadow:none}
+.exam-top:hover,.exam-banner .exam-entry:hover{color:#fff;background:#193a63}
+.exam-banner .exam-topic{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:7px 0}
+.exam-topic b{font-family:var(--serif);font-size:1.17rem;line-height:1.2;color:#193a63}
+.exam-topic img{max-width:35%;height:auto}
+@media(max-width:760px){.study-tools{grid-template-columns:1fr}.edition-pill{display:none}.top-right{gap:6px}.top-right .wb-top-pill{padding:6px 9px}}
 </style>
 </head>
 <body>
@@ -233,6 +252,7 @@ footer{
     <div class="toprow">
       <div class="crumb">IELTS Vocabulary · Master Reading Atlas</div>
       <div class="top-right">
+        <a class="wb-top-pill exam-top" href="./exams/">真题生词本 ↗</a>
         <a class="wb-top-pill" href="./review/">🎯 薄弱词攻坚中心 <b data-wb-badge="active" style="display:none">0</b></a>
         <span class="edition-pill">全书 22 章 · 3,674 核心词</span>
       </div>
@@ -273,11 +293,23 @@ footer{
     </div>
   </section>
 
+  <div class="study-tools">
+  <section class="wb-banner exam-banner" aria-label="真题生词本">
+    <div>
+      <div class="wb-kick"><span class="wbadge">EXAM WORDS</span><span>按卷练习 · 跨卷混合</span></div>
+      <h3>真题生词本</h3>
+      <div class="exam-topic"><div><b lang="en">The Davies Sisters</b><br><span style="font-size:.8rem">剑雅 21 · Test 1 · Passage 1</span></div>
+        <img src="./exams/gallery.svg" alt="" width="124" height="50"></div>
+      <p>记下做题时遇到的生词。重复的词合并到同一张词卡，保留每次出现的试卷和语境。</p>
+      <div class="wb-metrics"><span>主考 <b>59</b> 词</span><span>备选 <b>17</b> 词</span><span>真题薄弱词 <b id="examWeak">0</b></span></div>
+    </div>
+    <a class="exam-entry" href="./exams/">进入真题生词本 →</a>
+  </section>
   <section class="wb-banner" aria-label="薄弱词与顽固错词云端攻坚中心">
     <div>
-      <div class="wb-kick"><span class="wbadge">CLOUD CLINIC</span><span>跨章节记忆引擎 · LEECH 三阶主动提取 · 支持跨设备云同步</span></div>
-      <h3>🎯 薄弱词与顽固错词云端攻坚中心</h3>
-      <p>汇总 <strong>Ch.3–15A</strong> 的答错词与模糊词。Ch.12A 起逐题记录，早期章节按本机保存的最近状态导入。错 2 次进入顽固词队列，跨轮次连对 3 次且至少一次手动拼写或填空正确即可攻克。</p>
+      <div class="wb-kick"><span class="wbadge">CLOUD CLINIC</span><span>三阶复习 · 支持跨设备同步</span></div>
+      <h3>薄弱词攻坚中心</h3>
+      <p>汇总 <strong>Ch.3–15A</strong> 和<strong>真题生词本</strong>的答错词与模糊词。错 2 次进入顽固词队列，跨轮次连对 3 次且至少一次手动拼写或填空正确即可攻克。</p>
       <div class="wb-metrics">
         <span>🔴 高频顽固词 <b class="red" id="hubLeech">0</b></span>
         <span>🟠 易错/模糊 <b class="amb" id="hubFragile">0</b></span>
@@ -290,6 +322,8 @@ footer{
       <a class="wb-cta" href="./review/">进入薄弱词攻坚 →</a>
     </div>
   </section>
+
+  </div>
 
   <div class="sec-head">
     <div>
@@ -313,7 +347,7 @@ footer{
   </footer>
 </div>
 
-<script src="./shared/weakbook.js?v=4"></script>
+<script src="./shared/weakbook.js?v=5"></script>
 <script>
 const ITEMS = [
   // Current Series on this Hub
@@ -362,6 +396,7 @@ let curFilter = 'all';
 function refreshHubWeakbook() {
   if (!window.IELTSWeakbook) return;
   wbStats = window.IELTSWeakbook.getStats();
+  document.getElementById('examWeak').textContent = wbStats.byChapter.exam?.active || 0;
   document.getElementById('hubLeech').textContent = wbStats.leech;
   document.getElementById('hubFragile').textContent = wbStats.fragile;
   document.getElementById('hubDue').textContent = wbStats.dueNow;

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>真题生词本 · 雅思词汇真经</title>
+<meta name="description" content="按试卷收集生词，记录相遇的语境和次数。剑雅 21 Test 1 · The Davies Sisters，59 个主考点和 17 个备选，支持拼写、同义替换及语境填空。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%23234672'/%3E%3Cpath d='M16 19h32M16 30h14M16 41h6M30 45l3-8 15-15 5 5-15 15z' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css?v=1">
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+ <defs>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4M12 21h9"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M3 5c4-1 7-1 9 1 2-2 5-2 9-1v14c-4-1-7-1-9 1-2-2-5-2-9-1zM12 6v14"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5 11-12"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="m4 11 3-3 3 3M7 9v3a7 7 0 1 0 4-6"/></symbol>
+  <symbol id="choice" viewBox="0 0 24 24"><path d="M10 6h11M10 12h11M10 18h11M3 5l1.5 2L7 4M3 12h3m-3 6h3"/></symbol>
+  <symbol id="swap" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></symbol>
+  <symbol id="gap" viewBox="0 0 24 24"><path d="M3 5h18M3 12h4m10 0h4M3 19h18M10 14h4"/></symbol>
+ </defs>
+</svg>
+<div class="wrap">
+ <header>
+  <div class="topline">
+   <a href="../" class="back">← 全书目录</a>
+   <span class="brand">IELTS <i>/</i> VOCABULARY</span>
+   <a href="../review/#exam" class="wb">薄弱词本 <b data-wb-badge="active" style="display:none">0</b></a>
+   <button id="add" class="btn small"><svg class="ico"><use href="#pen"/></svg>记生词</button>
+  </div>
+  <div class="heading">
+   <h1>真题生词本</h1>
+   <a id="cloud" href="../review/#cloud" title="查看同步与备份">仅本机保存</a>
+  </div>
+ </header>
+ <main id="main">
+  <section id="summary" aria-label="选择试卷和考核范围">
+   <div class="hero">
+    <div class="paper">
+     <label for="scope">练习范围</label>
+     <select id="scope" aria-label="选择试卷或全部混合"></select>
+     <h2 id="paperTitle" lang="en"></h2>
+     <p id="paperInfo"></p>
+    </div>
+    <img src="./gallery.svg" alt="" width="326" height="132">
+   </div>
+   <div class="metrics">
+    <button data-view="list"><b id="included">59</b>考核词</button>
+    <button data-view="extra"><b id="optional">17</b>备选 <span>›</span></button>
+    <button data-view="practised"><b id="trained">0</b>已练习</button>
+    <button data-view="weak"><b id="weakCount">0</b>薄弱词</button>
+   </div>
+  </section>
+  <nav id="nav" aria-label="生词本功能">
+   <button data-view="learn" aria-current="page">自测</button>
+   <button data-view="test">词义大测验</button>
+   <button data-view="list">词表</button>
+   <button data-view="review">复习 <span id="dueCount"></span></button>
+  </nav>
+  <section id="panel" tabindex="-1" aria-label="练习区">
+   <p class="quiet">正在整理词表…</p>
+   <noscript>请启用 JavaScript 后再打开真题生词本。</noscript>
+  </section>
+ </main>
+ <footer><a href="../">雅思词汇真经</a><span>真题词单独统计</span><a href="../review/#cloud">同步与备份 ↗</a></footer>
+</div>
+
+<dialog id="editor" aria-labelledby="addTitle">
+ <form id="entryForm">
+  <div class="row spread"><h2 id="addTitle">记生词</h2><button type="button" class="close" data-close aria-label="关闭">×</button></div>
+  <label>英文词头或短语<input id="word" required maxlength="120" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="例如 amass"></label>
+  <p id="known" class="sub" aria-live="polite"></p>
+  <label>这次遇到的词义<input id="gloss" maxlength="160" required placeholder="例如 逐渐积聚"></label>
+  <label>试卷来源<select id="origin"></select></label>
+  <label id="newSrc" hidden>新来源名称<input id="srcText" maxlength="120" placeholder="例如 剑雅 21 · Test 1 · Passage 2"></label>
+  <div class="row">
+   <label class="short">页码 <small>选填</small><input id="page" inputmode="numeric" maxlength="12" placeholder="5"></label>
+   <label class="grow">同义替换 <small>选填</small><input id="synonym" maxlength="80" placeholder="例如 accumulate"></label>
+  </div>
+  <label>原句或搭配 <small>选填</small><textarea id="context" rows="2" maxlength="320" placeholder="The sisters [amassed] a collection."></textarea></label>
+  <p class="quiet">用 [ ] 标出例句中要填的实际词形，或直接写含词头的句子。没有语境的词跳过填空题。</p>
+  <p class="quiet">手动记录保存在本机，开启同步后会进入你的学习库。</p>
+  <p id="editError" role="alert" class="danger"></p>
+  <button class="btn block" id="save" type="submit">保存并加入考核</button>
+ </form>
+</dialog>
+<dialog id="detail" aria-label="词卡"><div id="card"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="../shared/weakbook.js?v=5"></script>
+<script src="./davies.js?v=1"></script>
+<script src="./model.js?v=1"></script>
+<script src="./app.js?v=1"></script>
+</body>
+</html>

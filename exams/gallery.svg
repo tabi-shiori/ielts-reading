@@ -1,0 +1,42 @@
+<svg class="gallery" aria-hidden="true" viewBox="0 0 326 132" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <clipPath id="painting"><rect x="76" y="18" width="183" height="91" rx="1"/></clipPath>
+  <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".32 .78" numOctaves="3" stitchTiles="stitch"/></filter>
+  <linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#bcd7de"/><stop offset=".7" stop-color="#f7dfa5"/><stop offset="1" stop-color="#d5d3ab"/></linearGradient>
+  <linearGradient id="lake" x2=".1" y2="1"><stop stop-color="#9ebdca"/><stop offset="1" stop-color="#45789f"/></linearGradient>
+</defs>
+<g transform="rotate(-7 144 62)"><path d="M38 20H235V114H38Z" fill="#d7decd" stroke="#c7cbb9"/><path d="M43 25H229V109H43Z" fill="none" stroke="#9da993"/><path d="M49 87Q70 69 104 95M49 93Q70 75 104 101M49 99Q70 81 104 107" stroke="#748e7f" fill="none"/></g>
+<g transform="rotate(4 171 65)">
+  <rect x="65" y="9" width="207" height="113" rx="2" fill="#5c5542" opacity=".16"/>
+  <rect x="63" y="6" width="207" height="113" rx="2" fill="#fffef7" stroke="#d6d3c3"/>
+  <g clip-path="url(#painting)">
+    <path fill="url(#dawn)" d="M75 18h185v95H75z"/>
+    <circle cx="190" cy="45" r="13" fill="#fff3c1"/>
+    <path fill="#d3c7ae" d="M74 67q18-12 27-8t28-7q13-5 29 5 25-13 53-2l27-14 30 6v21Z"/>
+    <path d="M68 68Q94 59 108 58T136 63Q145 60 157 64L197 62Q222 47 245 51L264 36V84H64" fill="#809ca1"/>
+    <path fill="#567884" d="M71 61l24-6 22 8 17-1 24 6 47-2 26-7 15-7 19-1 9 23H69Z"/>
+    <path fill="url(#lake)" d="M70 67H266V119H70Z"/>
+    <g stroke-linecap="round" fill="none">
+    <path stroke="#f5eed0" stroke-width="1.9" d="M123 37h26m-18-3h35m31-7h33m-116 17h25m37 28h26m-20 4h25m-31 3h18m-12 5h9m-42-3h12m-10 9h19m-33 7h40m26-5h26"/>
+    <path stroke="#d8ad77" stroke-width="2.2" d="M176 73h6m12 0h11m-26 7h5m5 7h14m-24 6h6"/>
+    <path stroke="#d7e3da" stroke-width="1.6" d="M130 71h34m-15 4h12m43 0h15m-86 8h7m75 2h27m-92 10h10m50 3h12m-37 2h12m-62 4h28"/>
+    </g>
+    <path fill="#3c6664" d="M71 57Q100 53 112 70L128 78L143 78L155 86L116 93L74 95Z"/>
+    <path fill="#9ea65c" d="M67 66L103 74L107 79L137 86L142 90L158 91L186 110H64Z"/>
+    <path d="M90 75q-10-9-2-35l5-13q10 26 3 47M102 79q-5-15 3-40 12 30 1 40M117 83q-5-17 1-28 8 26 3 27M81 89q-6-19 2-43 7 33 2 43" fill="#244d51"/>
+    <path d="M75 97l16-5 10-10 8 9 29-2 26 19 5 2H75ZM217 110l9-6 3-4 10-1 7-10 5-1 8-18 8 47Z" fill="#547859"/>
+    <path d="M77 101l16-1 8-6 19 1 15-3 15 9-26-2-11 5-23 2z" fill="#c7bb72"/>
+    <path d="M118 71v-5h7v6zm10-2v-7h7v9z" fill="#eec28b"/>
+    <path d="M117 66l4-4 6 4zm9-4 5-4 6 4z" fill="#a06142"/>
+    <path stroke="#f0bb67" stroke-width="2.5" stroke-linecap="round" d="M94 91h5m16 3h6m19 11h5m-41-8h7m129 5h9m-28 4h12"/>
+    <rect x="70" y="12" width="200" height="107" filter="url(#paper)" opacity=".18"/>
+  </g>
+  <rect x="76" y="18" width="183" height="91" fill="none" stroke="#988971" stroke-opacity=".3"/>
+</g>
+<g fill="none" stroke="#315b9a" stroke-linecap="round" opacity=".75">
+  <circle cx="268" cy="77" r="26" stroke-dasharray="60 3 5 1 30 2"/><circle cx="268" cy="77" r="22"/>
+  <path d="M245 73l44-11m-41 27 44-11m-31-17 1 3m6-4 1 3m7 28-1-3m-6 4-1-3"/>
+  <path d="M291 71q9-7 15-4t16-4M293 77q8-6 14-4t16-4M292 84q9-7 15-4t16-4"/>
+</g>
+<text x="268" y="81" font-size="12" font-weight="600" text-anchor="middle" font-family="Georgia,serif" fill="#264f8c" transform="rotate(-14 268 77)">05 · 06</text>
+</svg>

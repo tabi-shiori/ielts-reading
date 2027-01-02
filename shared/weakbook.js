@@ -44,6 +44,96 @@
     BY_KEY[c.key] = c;
   });
 
+  // Exam vocabulary has its own keys. Keep it out of the textbook catalog and totals.
+  const EXAM = {id:'exam', key:'ielts-exam-v1', tag:'真题', title:'生词本', pages:'按试卷归档', localSlug:'exams'};
+  BY_ID[EXAM.id] = BY_KEY[EXAM.key] = EXAM;
+
+  function examKey(value) {
+    // Normalise typography and explicit variants only. Never guess a stem (ship ≠ shipping).
+    const k = String(value || '').normalize('NFKC').toLowerCase()
+      .replace(/[‘’ʼ]/g,"'").replace(/[‐‑–]/g,'-').replace(/\s+/g,' ').trim()
+      .replace(/\s*\.{3}\s*/g,' … ').trim();
+    if (k === 'be geared towards') return 'be geared toward';
+    if (k === 'conference center') return 'conference centre';
+    if (k === 'if not then') return 'if not … then …';
+    return k;
+  }
+  function validExamWord(s) {
+    return safeName(s) && safeName(examKey(s)) && /[a-z]/i.test(s) &&
+      /^[a-zA-Z0-9À-ž'‘’ʼ .…‐‑–-]+$/u.test(s);
+  }
+
+  // Each manual encounter has an immutable ID. Replaying a backup never adds a visit.
+  // A deletion is a tombstone. Each inclusion switch is an independent last-write register.
+  function checkedExam(x) {
+    requireValue(dict(x) && dict(x.notes) && dict(x.choices), '真题词本格式有误，已停止合并。');
+    const notes = {}, choices = {};
+    requireValue(Object.keys(x.notes).length <= 30000 && Object.keys(x.choices).length <= 15000);
+    for (const [id,n] of Object.entries(x.notes)) {
+      requireValue(validWriter(id) && dict(n) && validTime(n.t));
+      if (n.deleted === true) { notes[id] = {t:n.t, deleted:true}; continue; }
+      requireValue(validExamWord(n.word) && n.word.trim() === n.word, '请输入英文单词或短语。');
+      const row = {t:n.t, word:n.word};
+      for (const [field,max] of Object.entries({zh:160, source:120, page:12, context:320, syn:80})) {
+        const val = n[field] ?? '';
+        requireValue(typeof val === 'string' && val.length <= max && !/[\x00-\x1f<>]/.test(val),
+          '请检查释义、来源和语境的长度，内容请用纯文字。');
+        row[field] = val.trim();
+      }
+      requireValue(row.zh && row.source, '请填写词义和试卷来源。');
+      notes[id] = row;
+    }
+    for (const [key,v] of Object.entries(x.choices)) {
+      requireValue(validExamWord(key) && key === examKey(key) && dict(v) &&
+        validTime(v.t) && typeof v.on === 'boolean');
+      choices[key] = {t:v.t, on:v.on};
+    }
+    return {notes, choices};
+  }
+
+  function mergeExam(store, incoming) {
+    const local = store.exam ||= {notes:{}, choices:{}};
+    for (const [id,row] of Object.entries(incoming.notes)) {
+      const prev = local.notes[id];
+      // An encounter cannot be undeleted by a stale device.
+      local.notes[id] = !prev ? row : !!row.deleted !== !!prev.deleted
+        ? (row.deleted ? row : prev) : later(prev,row,e=>e.t);
+    }
+    for (const [key,c] of Object.entries(incoming.choices)) {
+      local.choices[key] = later(local.choices[key],c,e=>e.t);
+    }
+  }
+
+  function updateExam({note, forget, include=[], exclude=[]}) {
+    const store = loadStore();
+    const delta = {notes:{}, choices:{}};
+    const t = Date.now();
+    let id;
+    if (note) {
+      id = newId();
+      delta.notes[id] = {...note, t};
+      include = [...include, note.word];
+    }
+    if (forget) {
+      requireValue(validWriter(forget) && store.exam?.notes[forget]);
+      delta.notes[forget] = {t, deleted:true};
+    }
+    for (const [words,on] of [[include,true],[exclude,false]]) {
+      for (const w of words) {
+        const key = examKey(w);
+        requireValue(validExamWord(key), '请输入有效词头。');
+        delta.choices[key] = {t:Math.max(t,(store.exam?.choices[key]?.t || 0)+1), on};
+      }
+    }
+    mergeExam(store, checkedExam(delta));
+    persist(store,{},true);
+    return id;
+  }
+  function examPaused(store,word) {
+    return store.exam?.choices[examKey(word)]?.on === false;
+  }
+
+
   function dstr(d) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
@@ -103,7 +193,7 @@
   }
 
   function makeId(chId, word) {
-    return String(chId).toLowerCase() + '::' + String(word).trim();
+    return String(chId).toLowerCase() + '::' + (chId === EXAM.id ? examKey(word) : String(word).trim());
   }
 
   function defaultErrorTypes() {
@@ -492,7 +582,7 @@
   // Local commits. A dirty generation belongs to the data, never to a timer.
   const SCHEMA = 'ielts-zhenjing-cloud-v2';
   const OLD_SCHEMA = 'ielts-zhenjing-cloud-v1';
-  const KEY_RE = /^ielts-ch\d+[a-z]?-p\d+-\d+(?:-mine)?-v\d+$/i;
+  const KEY_RE = /^ielts-(?:ch\d+[a-z]?-p\d+-\d+(?:-mine)?-v\d+|exam-v1)$/i;
   const MAX_BYTES = 8 * 1024 * 1024;
   function emit(name, detail) {
     if (typeof global.dispatchEvent === 'function' && typeof CustomEvent !== 'undefined') {
@@ -548,7 +638,7 @@
     return {version:2,updatedAt:0,lastCloudSyncAt:0,dirty:'',resets:{},items:{}};
   }
   function chapterKeys() {
-    const keys = new Set(KNOWN_CHAPTERS.map(ch=>ch.key));
+    const keys = new Set([EXAM.key,...KNOWN_CHAPTERS.map(ch=>ch.key)]);
     for (let i=0;i<localStorage.length;i++) {
       const k=localStorage.key(i);
       if (KEY_RE.test(k)) keys.add(k);
@@ -670,7 +760,9 @@
     const clean = {};
     for (const [id,raw] of Object.entries(items)) {
       requireValue(dict(raw) && safeName(raw.w) && raw.w.trim()===raw.w &&
-        typeof raw.ch==='string' && /^ch\d{1,3}[a-z]?(?:_p\d+)?$/i.test(raw.ch) &&
+        typeof raw.ch==='string' && (raw.ch===EXAM.id
+          ? raw.chKey===EXAM.key && validExamWord(raw.w) && raw.w===examKey(raw.w)
+          : raw.chKey!==EXAM.key && /^ch\d{1,3}[a-z]?(?:_p\d+)?$/i.test(raw.ch)) &&
         id===makeId(raw.ch,raw.w));
       const ch=canonicalChapter(raw);
       requireValue(ch);
@@ -774,7 +866,9 @@
     let dirty=false, touched=false;
     const results=[];
     for (const answer of answers) {
-      const {word,result} = answer;
+      const {result} = answer;
+      const word = ch === EXAM ? examKey(answer.word) : answer.word;
+      if (ch === EXAM) requireValue(validExamWord(word));
       const mod=answer.modality || 'card';
       requireValue(safeName(word) && MODS.includes(mod) && ACTIONS.includes(result));
       const opts={...options,...answer.options};
@@ -836,7 +930,7 @@
 
     Object.keys(store.items).forEach(function (id) {
       var it = store.items[id];
-      if (!it || it.removed) return;
+      if (!it || it.removed || (it.ch === EXAM.id && examPaused(store,it.w))) return;
       var tier = getTier(it);
       if (!byChapter[it.ch]) byChapter[it.ch] = { leech: 0, fragile: 0, graduated: 0, active: 0 };
       if (tier === 'leech') {
@@ -1015,6 +1109,7 @@
     const wb=snap.weakbook || snap;
     const out={items:normalizeItems(wb.items,modern || wb.version===2), resets:{}, chapters:{}, readings:{}};
     requireValue(dict(snap.chapters ?? {}) && dict(snap.readings ?? {}) && dict(wb.resets ?? {}));
+    if (wb.exam !== undefined) out.exam = checkedExam(wb.exam);
     for (const [key,t] of Object.entries(wb.resets || {})) {
       requireValue(KEY_RE.test(key) && validTime(t));
       out.resets[key]=t;
@@ -1022,6 +1117,9 @@
     for (const [key,c] of Object.entries(snap.chapters || {})) {
       requireValue(dict(c) && (KEY_RE.test(key) || key==='ielts-ch5-v1'));
       const states=cleanStates(c.states);
+      if (key === EXAM.key) {
+        requireValue(Object.keys(states).every(w => validExamWord(w) && w === examKey(w)));
+      }
       if (key==='ielts-ch5-v1') {
         for (const [w,s] of Object.entries(states)) {
           const ch=canonicalChapter({ch:'ch5',w});
@@ -1049,7 +1147,8 @@
     const stamp=Date.now();
     return {
       schema:SCHEMA,exportedAt:stamp,exportedDate:new Date(stamp).toISOString(),
-      weakbook:{version:2,items:store.items,resets:store.resets},...readChapterData()
+      weakbook:{version:2,items:store.items,resets:store.resets,
+        ...(store.exam ? {exam:store.exam} : {})},...readChapterData()
     };
   }
   function later(a,b,clock) {
@@ -1065,6 +1164,7 @@
     const keys=new Set(Object.keys(store.resets));
     const merged=new Set(), chapterIds=new Set();
     for (const remote of remotes) {
+      if (remote.exam) mergeExam(store,remote.exam);
       for (const [id,it] of Object.entries(remote.items)) {
         store.items[id]=joinItems(store.items[id],it);
         merged.add(id);
@@ -1698,6 +1798,7 @@
   }
 
   global.IELTSWeakbook = {
+    EXAM, examKey, validExamWord, examPaused, updateExam,
     WB_KEY, KNOWN_CHAPTERS, resolveChapter, chapterHref, makeId, newId,
     loadStore, saveStore, scanOriginChapters, record, recordBatch, saveReading, resetChapter,
     registerChapter, getStats, getTier, isLeechEntry, isItemDue, requiredStreak,
