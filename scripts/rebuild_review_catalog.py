@@ -214,7 +214,7 @@ def parse_chapter_html(spec: dict) -> tuple[dict, list]:
     data = json.loads(m_data.group(1))
 
     words_raw = data.get('words', [])
-    pages = spec.get('pages', '')
+    pages = spec.get('pages') or data.get('pageRange', '')
     if not pages and words_raw:
         p_nums = [w.get('page') for w in words_raw if w.get('page')]
         if p_nums:
@@ -385,7 +385,7 @@ def main():
         if w['ch'] not in ids or w['id'] != w['ch'] + '::' + w['w'] or not w.get('zh'):
             raise ValueError(f"Invalid word: {w.get('id')}")
     payload = {
-        'generatedAt': '2027-01-01',
+        'generatedAt': '2027-01-02',
         'totalChapters': len(chapters_out),
         'totalWords': len(words_out),
         'chapters': chapters_out,
