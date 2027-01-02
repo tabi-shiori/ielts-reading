@@ -139,7 +139,7 @@
 10. `[A5/A6]` 全页与总站当期卡片零分数承诺（无 `8.0/8分/C2黄金`）、零伪剑桥头衔（无 `CAMBRIDGE PASSAGE 3`）、零 `FRE/ASL/C1+` 跑分徽章，统一标注 `原创雅思学术阅读训练`。
 11. `[A6]` 新旧 `audio_manifest.json` 差分删旧重刷完成，`DATA.audio` 100% 键对应 `.mp3` 存在（`> 1000` bytes）且 `ffprobe` 校验时长与新文本一致。
 12. `[Syntax]` 提取 HTML 内嵌 `<script>` 通过 `node --check` 零语法错误校验。
-13. `[A7]` 章节页已挂载 `<script src="../shared/weakbook.js?v=3"></script>`、顶部栏 `🎯 薄弱词本` 实时徽章、`mark(w, r, mod)` 分题型错因追踪及 `window.jumpToWord` 语境深链，并已运行 `python3 scripts/rebuild_review_catalog.py` 将新章词表编译入 `review/catalog.js`。
+13. `[A7]` 章节页已挂载 `<script src="../shared/weakbook.js?v=4"></script>`、顶部栏 `🎯 薄弱词本` 实时徽章、`mark(w, r, mod)` 分题型错因追踪及 `window.jumpToWord` 语境深链，并已运行 `python3 scripts/rebuild_review_catalog.py` 将新章词表编译入 `review/catalog.js`。
 
 ---
 

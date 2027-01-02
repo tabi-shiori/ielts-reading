@@ -107,7 +107,7 @@ def exercise(browser):
     return snap
 
 def quiz(browser):
-    for chapter in ('ch12a','ch12b','ch13a','ch13b','ch14a','ch14b'):
+    for chapter in ('ch12a','ch12b','ch13a','ch13b','ch14a','ch14b','ch15a'):
         s=Site(browser)
         p=s.goto(chapter+'/')
         p.click('#pills [data-i="quiz"]')

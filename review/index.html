@@ -413,7 +413,7 @@ footer{
       <h1>薄弱词与顽固错词云端攻坚中心</h1>
       <span class="sub-serif">Active Retrieval &amp; Leech Clinic</span>
     </div>
-    <p class="intro">已收录 <strong>Ch.3–14B</strong> 共 21 期。本站 6 期逐题记录，早期 15 期从同一浏览器导入最近一次学习状态。累计错 2 次进入顽固词队列，<strong>跨轮次连对 3 次</strong>，其中至少一次手动拼写或填空正确，即可攻克。</p>
+    <p class="intro">已收录 <strong>Ch.3–15A</strong> 共 22 期。本站 7 期逐题记录，早期 15 期从同一浏览器导入最近一次学习状态。累计错 2 次进入顽固词队列，<strong>跨轮次连对 3 次</strong>，其中至少一次手动拼写或填空正确，即可攻克。</p>
     <div class="stats-grid">
       <button type="button" class="st-card leech" data-jump-tier="leech">
         <div class="st-k">🔴 高频顽固词 · LEECH</div>
@@ -491,7 +491,7 @@ footer{
           <button type="button" data-lt="catalog">➕ 全站词库检索手动加词</button>
         </div>
         <div class="fbar">
-          <select id="lgChapter"><option value="all">全部章节（Ch.3–Ch.14B）</option></select>
+          <select id="lgChapter"><option value="all">全部章节（Ch.3–Ch.15A）</option></select>
           <select id="lgErr">
             <option value="all">全部错因类型</option>
             <option value="spell">✍️ 拼写产出薄弱</option>
@@ -632,7 +632,7 @@ footer{
 
   <footer>
     <span>tabi-shiori / ielts-reading · 薄弱词与顽固错词云端攻坚中心</span>
-    <span id="ftCov">Ch.3–Ch.14B · 21 期 · 1,673 个核心词</span>
+    <span id="ftCov">Ch.3–Ch.15A · 22 期 · 1,742 个核心词</span>
   </footer>
 </div>
 
@@ -641,8 +641,8 @@ footer{
 </div>
 <div id="toast"></div>
 
-<script src="./catalog.js?v=21"></script>
-<script src="../shared/weakbook.js?v=3"></script>
+<script src="./catalog.js?v=22"></script>
+<script src="../shared/weakbook.js?v=4"></script>
 <script>
 (function(){
   'use strict';
@@ -898,7 +898,7 @@ footer{
   function populateLedgerChapters(st) {
     const sel = $('#lgChapter');
     const prev = sel.value || 'all';
-    let html = '<option value="all">全部章节（' + (CAT.totalChapters || 21) + ' 期 · ' + (CAT.totalWords || 1673).toLocaleString() + ' 词）</option>';
+    let html = '<option value="all">全部章节（' + (CAT.totalChapters || 22) + ' 期 · ' + (CAT.totalWords || 1742).toLocaleString() + ' 词）</option>';
     (CAT.chapters || []).forEach(c => {
       const bc = st.byChapter[c.id];
       const tag = bc && (bc.active || bc.graduated) ? ' · 薄弱 ' + bc.active : '';
@@ -1202,9 +1202,9 @@ footer{
         '<h3>' + (st.activeTotal === 0 && hasAny ? '🎉 当前待攻坚队列已全部清零！' : '开始收集薄弱词') + '</h3>' +
         '<p>' + (st.activeTotal === 0 && hasAny
           ? '你目前已累计攻克 <b>' + st.graduated + '</b> 个历史易错词。可切换上方范围抽检「🟢 已攻克错词档案」，或回各章节继续推进新精读。'
-          : '在 Ch.12A–14B 答错或标为模糊的词会自动加入队列。Ch.3–11 按本机最近状态导入。也可以先做一轮<b>跨章盲抽 15 词摸底</b>。') + '</p>' +
+          : '在 Ch.12A–15A 答错或标为模糊的词会自动加入队列。Ch.3–11 按本机最近状态导入。也可以先做一轮<b>跨章盲抽 15 词摸底</b>。') + '</p>' +
         '<div class="row" style="justify-content:center;gap:10px">' +
-          '<button type="button" class="btn red" id="scrModernBtn">⚡ 盲抽本站 Ch.12A–14B（15 词摸底）</button>' +
+          '<button type="button" class="btn red" id="scrModernBtn">⚡ 盲抽本站 Ch.12A–15A（15 词摸底）</button>' +
           '<button type="button" class="btn ghost" id="scrAllBtn">🌐 盲抽全站已上线全部词库（15 词摸底）</button>' +
           '<button type="button" class="btn ghost" id="goCatBtn">➕ 手动挑词入库</button>' +
         '</div></div>';

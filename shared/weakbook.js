@@ -32,7 +32,8 @@
     { id: 'ch13a', key: 'ielts-ch13a-p160-164-v1',     tag: 'Ch.13A', title: '建筑场所（上）',   pages: 'p.160–164', localSlug: 'ch13a' },
     { id: 'ch13b', key: 'ielts-ch13b-p165-169-v1',     tag: 'Ch.13B', title: '建筑场所（下）',   pages: 'p.165–169', localSlug: 'ch13b' },
     { id: 'ch14a', key: 'ielts-ch14a-p172-176-v1',     tag: 'Ch.14A', title: '交通旅行（上）',   pages: 'p.172–176', localSlug: 'ch14a' },
-    { id: 'ch14b', key: 'ielts-ch14b-p177-181-v1',     tag: 'Ch.14B', title: '交通旅行（下）',   pages: 'p.177–181', localSlug: 'ch14b' }
+    { id: 'ch14b', key: 'ielts-ch14b-p177-181-v1',     tag: 'Ch.14B', title: '交通旅行（下）',   pages: 'p.177–181', localSlug: 'ch14b' },
+    { id: 'ch15a', key: 'ielts-ch15a-p184-195-v1',     tag: 'Ch.15A', title: '国家政府（上）',   pages: '第 15 章 · 词序 1–69', localSlug: 'ch15a' }
   ];
 
   var BY_ID = Object.create(null);
